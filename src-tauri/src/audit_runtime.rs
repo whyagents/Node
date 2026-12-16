@@ -638,7 +638,7 @@ async fn run_openai_compatible_chat(
         .post(format!("{endpoint}/chat/completions"))
         .json(&json!({
             "model": model,
-            "temperature": 0.0,
+            "temperature": model_temperature(model),
             "max_tokens": MAX_MODEL_OUTPUT_TOKENS,
             "stream": true,
             "stream_options": {
@@ -814,7 +814,7 @@ fn ollama_request_body(model: &str, prompt: &str) -> Value {
         "model": model,
         "stream": true,
         "options": {
-            "temperature": 0.0,
+            "temperature": model_temperature(model),
             "num_predict": MAX_MODEL_OUTPUT_TOKENS
         },
         "messages": [
@@ -841,6 +841,20 @@ fn ollama_request_body(model: &str, prompt: &str) -> Value {
         body["think"] = Value::String(level);
     }
     body
+}
+
+/// Sampling temperature for audit requests. 0.0 everywhere except gpt-oss:
+/// under greedy decoding gpt-oss falls into a reasoning loop on large prompts
+/// (the same sentence repeated until the output cap, no answer emitted).
+/// OpenAI's recommended sampling for gpt-oss is temperature 1.0.
+fn model_temperature(model: &str) -> f64 {
+    let model = model.to_ascii_lowercase();
+    let base = model.rsplit('/').next().unwrap_or(&model);
+    if base.starts_with("gpt-oss") {
+        1.0
+    } else {
+        0.0
+    }
 }
 
 fn ollama_think_level(model: &str) -> Option<String> {
@@ -2862,6 +2876,9 @@ mod tests {
         let gpt_oss = ollama_request_body("gpt-oss:20b", "prompt");
         assert_eq!(gpt_oss["think"], "low");
         assert_eq!(gpt_oss["format"], "json");
+        assert_eq!(gpt_oss["options"]["temperature"], 1.0);
+        assert_eq!(local["options"]["temperature"], 0.0);
+        assert_eq!(model_temperature("openai/gpt-oss-20b"), 1.0);
     }
 
     #[test]

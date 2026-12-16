@@ -162,6 +162,37 @@ function parseGitHubInput(value: string): GitHubInputTarget | null {
   };
 }
 
+// A work unit that fails on this node's model (e.g. the model never emits an
+// answer within the output cap) fails the same way on every retry. Without a
+// budget the auto loop re-runs the still-claimed unit every tick forever and
+// starves every other unit. Back off after each failure, give up after a few.
+const WORK_UNIT_FAILURE_RETRY_MS = 15 * 60 * 1000;
+const MAX_WORK_UNIT_FAILURES = 3;
+const WORK_UNIT_FAILURES_STORAGE_KEY = "cyphes.autoWorkUnitFailures.v1";
+
+type WorkUnitFailureRecord = { failures: number; retryAfter: number };
+
+function loadWorkUnitFailures(): Map<string, WorkUnitFailureRecord> {
+  try {
+    const raw = window.localStorage.getItem(WORK_UNIT_FAILURES_STORAGE_KEY);
+    if (!raw) return new Map();
+    return new Map(Object.entries(JSON.parse(raw) as Record<string, WorkUnitFailureRecord>));
+  } catch {
+    return new Map();
+  }
+}
+
+function saveWorkUnitFailures(failures: Map<string, WorkUnitFailureRecord>) {
+  try {
+    window.localStorage.setItem(
+      WORK_UNIT_FAILURES_STORAGE_KEY,
+      JSON.stringify(Object.fromEntries(failures)),
+    );
+  } catch {
+    // Storage is best effort; the in-memory map still bounds this session.
+  }
+}
+
 function isStaleWorkUnitStateError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return (
@@ -386,6 +417,30 @@ function AppContent() {
   const runtimeStartedAtRef = useRef<number | null>(null);
   const lastPhaseRef = useRef("");
   const autoBusyRef = useRef(false);
+  const workUnitFailuresRef = useRef<Map<string, WorkUnitFailureRecord>>(loadWorkUnitFailures());
+
+  function isWorkUnitBlocked(campaignId: string, workUnitId: string) {
+    const record = workUnitFailuresRef.current.get(`${campaignId}:${workUnitId}`);
+    if (!record) return false;
+    return record.failures >= MAX_WORK_UNIT_FAILURES || Date.now() < record.retryAfter;
+  }
+
+  function recordWorkUnitFailure(campaignId: string, workUnitId: string) {
+    const key = `${campaignId}:${workUnitId}`;
+    const failures = (workUnitFailuresRef.current.get(key)?.failures ?? 0) + 1;
+    workUnitFailuresRef.current.set(key, {
+      failures,
+      retryAfter: Date.now() + WORK_UNIT_FAILURE_RETRY_MS,
+    });
+    saveWorkUnitFailures(workUnitFailuresRef.current);
+    return failures;
+  }
+
+  function clearWorkUnitFailure(campaignId: string, workUnitId: string) {
+    if (workUnitFailuresRef.current.delete(`${campaignId}:${workUnitId}`)) {
+      saveWorkUnitFailures(workUnitFailuresRef.current);
+    }
+  }
   const autoProviderFallbackRef = useRef(true);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
@@ -1248,6 +1303,7 @@ function AppContent() {
         runtimeModel,
         autoMode.maxRuntimeMinutes * 60,
       );
+      clearWorkUnitFailure(campaign.campaignId, workUnitId);
       await refreshCampaignSnapshot(campaign.campaignId);
       updateAutoCounter(setAutoCounters, (current) => ({
         ...current,
@@ -1262,6 +1318,13 @@ function AppContent() {
         pushAutoPulse(`${campaign.protocolName} claim state refreshed`, "info");
         return false;
       }
+      const failures = recordWorkUnitFailure(campaign.campaignId, workUnitId);
+      pushAutoPulse(
+        failures >= MAX_WORK_UNIT_FAILURES
+          ? `Skipping ${workUnitId} after ${failures} failed runs`
+          : `Run failed (${failures}/${MAX_WORK_UNIT_FAILURES}); retrying in 15 min`,
+        "warn",
+      );
       throw error;
     } finally {
       setRunningWorkUnitId(null);
@@ -1291,6 +1354,9 @@ function AppContent() {
         );
         return claim.workerAgentId === agentId && claim.status === "claimed" && !hasContribution;
       });
+      if (myClaim && isWorkUnitBlocked(campaign.campaignId, myClaim.workUnitId)) {
+        myClaim = undefined;
+      }
       if (myClaim) {
         if (campaignSnapshots[campaign.campaignId]) {
           const freshSnapshot = await refreshCampaignSnapshot(campaign.campaignId);
@@ -1321,7 +1387,10 @@ function AppContent() {
         if (unitId) settledUnitIds.add(unitId);
       }
       const openUnit = snapshot.workUnits.find(
-        (unit) => unit.status === "open" && !settledUnitIds.has(unit.workUnitId),
+        (unit) =>
+          unit.status === "open" &&
+          !settledUnitIds.has(unit.workUnitId) &&
+          !isWorkUnitBlocked(campaign.campaignId, unit.workUnitId),
       );
       if (!openUnit) continue;
       const actionId = `${campaign.campaignId}:${openUnit.workUnitId}`;
