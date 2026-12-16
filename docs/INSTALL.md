@@ -2,18 +2,28 @@
 
 ## Download The Mainnet Build
 
-Published v0.17.10 installers use the original CYPHES name. Build from source
-for the WHY. Node UI.
+### Windows (WHY. Node v0.17.11)
+
+- Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
+
+Run the installer. It installs for the current user without administrator
+rights and adds Start menu and desktop shortcuts. The installer is not
+code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
+**More info**, then **Run anyway**. Smart App Control blocks unsigned
+installers. An MSI for managed deployment is attached to the
+[v0.17.11 release](https://github.com/whyagents/Node/releases/tag/v0.17.11).
+
+### macOS (CYPHES v0.17.10)
+
+macOS installers are published for v0.17.10 under the original CYPHES name.
+Build from source for WHY. Node v0.17.11 on macOS.
 
 - Apple Silicon: https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_aarch64.dmg
 - Intel: https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64.dmg
 
-- Windows x64: https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64-setup.exe
-
 Drag the app to Applications. These builds are ad hoc signed but not
 Apple-notarized yet, so Control-click the app, select **Open**, then confirm
-**Open** the first time. The Windows setup build is unsigned. Linux binary
-distributions are not available yet.
+**Open** the first time. Linux binary distributions are not available yet.
 
 Existing nodes keep using their identity, data directory, and mainnet genesis
 ledger. Build from source alongside the published installer by following the
