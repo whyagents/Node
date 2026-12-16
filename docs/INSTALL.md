@@ -2,22 +2,40 @@
 
 ## Download The Mainnet Build
 
-Published v0.17.10 installers use the original CYPHES name. Build from source
-for the WHY. Node UI.
+### Windows (WHY. Node v0.17.11)
 
-- Apple Silicon: https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_aarch64.dmg
-- Intel: https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64.dmg
+- Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
 
-- Windows x64: https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64-setup.exe
+Run the installer. It installs for the current user without administrator
+rights and adds Start menu and desktop shortcuts. The installer is not
+code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
+**More info**, then **Run anyway**. Smart App Control blocks unsigned
+installers. An MSI for managed deployment is attached to the
+[v0.17.11 release](https://github.com/whyagents/Node/releases/tag/v0.17.11).
 
-Drag the app to Applications. These builds are ad hoc signed but not
-Apple-notarized yet, so Control-click the app, select **Open**, then confirm
-**Open** the first time. The Windows setup build is unsigned. Linux binary
-distributions are not available yet.
+### macOS (WHY. Node v0.17.11 for Apple Silicon)
 
-Existing nodes keep using their identity, data directory, and mainnet genesis
-ledger. Build from source alongside the published installer by following the
-[desktop development instructions](#native-development).
+1. Download the [macOS arm64 disk image](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg) and its
+   [SHA-256 checksum](https://github.com/whyagents/Node/releases/download/v0.17.11/SHA256SUMS-macOS-arm64.txt) to the same folder. This build supports Apple Silicon, including M5.
+2. In Terminal, change to that folder and run the following command.
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS-macOS-arm64.txt
+   ```
+
+   Continue only if the result is `WHY-Node_0.17.11_aarch64.dmg: OK`.
+3. Quit CYPHES or any previous copy of WHY Node, including the menu bar app.
+4. Open the disk image, drag **WHY Node** to **Applications**, then eject the disk image.
+5. Launch **WHY Node** from **Applications**. The app is ad hoc signed and has
+   no Apple notarization, so macOS may block first launch.
+
+Existing nodes reuse their identity and ledger in `~/.cyphes`. No reset is required.
+Keep that directory when upgrading. New installations start in verifier mode.
+
+For Intel Macs, see the [previous x64 installer](https://github.com/whyagents/Node/releases/tag/v0.17.10).
+For Linux, follow the [source build instructions](#native-development).
+
+### First launch
 
 - **WHY. Node** opens as a verifier. Select
   a local LM Studio or Ollama model and press Contribute to create non-duplicate work,

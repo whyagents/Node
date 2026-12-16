@@ -1,0 +1,3 @@
+28f2448e45ba5cd21108d12cdeab3510820c79b957ae2277a65b9194ec425a3b  WHY-Node_0.17.11_x64_en-US.msi
+7caac72eda426d5ac23d232b6cd7fa1cc83d22495f2a2f1b2850e3945ba8a0a6  WHY-Node_0.17.11_x64-setup.exe
+7caac72eda426d5ac23d232b6cd7fa1cc83d22495f2a2f1b2850e3945ba8a0a6  WHY-Node_x64-setup.exe
