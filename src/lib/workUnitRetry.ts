@@ -30,7 +30,7 @@ export function workUnitKey(campaignId: string, workUnitId: string) {
 export function pruneExpiredFailures(failures: WorkUnitFailures, now: number) {
   let removed = false;
   for (const [key, record] of failures) {
-    if (now - record.updatedAt >= WORK_UNIT_FAILURE_EXPIRY_MS) {
+    if (isExpired(record, now)) {
       failures.delete(key);
       removed = true;
     }
@@ -55,11 +55,17 @@ export function loadWorkUnitFailures(storage: StorageLike | undefined, now: numb
   } catch {
     return new Map();
   }
-  if (pruneExpiredFailures(failures, now)) saveWorkUnitFailures(storage, failures);
+  if (pruneExpiredFailures(failures, now)) saveWorkUnitFailures(storage, failures, now);
   return failures;
 }
 
-export function saveWorkUnitFailures(storage: StorageLike | undefined, failures: WorkUnitFailures) {
+/** Writes the map to storage, pruning expired records first. */
+export function saveWorkUnitFailures(
+  storage: StorageLike | undefined,
+  failures: WorkUnitFailures,
+  now: number,
+) {
+  pruneExpiredFailures(failures, now);
   try {
     storage?.setItem(WORK_UNIT_FAILURES_STORAGE_KEY, JSON.stringify(Object.fromEntries(failures)));
   } catch {
@@ -67,14 +73,20 @@ export function saveWorkUnitFailures(storage: StorageLike | undefined, failures:
   }
 }
 
+function isExpired(record: WorkUnitFailureRecord, now: number) {
+  return now - record.updatedAt >= WORK_UNIT_FAILURE_EXPIRY_MS;
+}
+
+/** Expired records never block, so expiry takes effect without a restart. */
 export function isWorkUnitBlocked(failures: WorkUnitFailures, key: string, now: number) {
   const record = failures.get(key);
-  if (!record) return false;
+  if (!record || isExpired(record, now)) return false;
   return record.failures >= MAX_WORK_UNIT_FAILURES || now < record.retryAfter;
 }
 
 export function recordWorkUnitFailure(failures: WorkUnitFailures, key: string, now: number) {
-  const count = (failures.get(key)?.failures ?? 0) + 1;
+  const previous = failures.get(key);
+  const count = (previous && !isExpired(previous, now) ? previous.failures : 0) + 1;
   failures.set(key, {
     failures: count,
     retryAfter: now + WORK_UNIT_FAILURE_RETRY_MS,
@@ -88,19 +100,31 @@ function errorMessage(error: unknown) {
 }
 
 /**
- * Errors that say the unit's claim or settlement state changed under us. The
- * caller refreshes the snapshot and moves on; they say nothing about the model.
+ * Backend messages (src-tauri: commands.rs, store.rs) that say the unit's claim
+ * or settlement state changed under us. The caller refreshes the snapshot and
+ * moves on; they say nothing about the model. After a refresh the unit is no
+ * longer selectable (claim expired or taken, work already submitted or
+ * settled), so these cannot loop.
  */
+const STALE_WORK_UNIT_STATE_PATTERNS = [
+  /already settled/i, // "Work unit was already settled by the network; local claim released."
+  /already has submitted or reviewed work/i,
+  /already has reviewed work/i,
+  /already finalized by another contribution/i,
+  /already claimed by another node/i,
+  /claimed by another worker/i,
+  /worker already submitted a contribution for this work unit/i,
+  /contribution already known|contribution receipt hash already known/i,
+  /work unit claim has expired/i,
+  /must be claimed by this worker before submission/i,
+  /only open work units can be claimed/i,
+  /claim the work unit before running it/i,
+  /work unit claim is missing locally/i,
+];
+
 export function isStaleWorkUnitStateError(error: unknown) {
   const message = errorMessage(error);
-  return (
-    /already settled|already has submitted or reviewed work|already has reviewed work|already claimed by another node/i.test(
-      message,
-    ) ||
-    /only open work units can be claimed|claim the work unit before running it|work unit claim is missing locally/i.test(
-      message,
-    )
-  );
+  return STALE_WORK_UNIT_STATE_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 /**
@@ -118,6 +142,55 @@ export function isNodeGateError(error: unknown) {
 /** Whether a failed run should count toward abandoning the unit. */
 export function countsAsWorkUnitFailure(error: unknown) {
   return !isStaleWorkUnitStateError(error) && !isNodeGateError(error);
+}
+
+/**
+ * Submit, then refresh the dashboard. Once `submit` resolves the work is
+ * signed and recorded, so a failing refresh is reported, never thrown: it must
+ * not turn a successful submission into a failed run.
+ */
+export async function submitThenRefresh<T>(
+  submit: () => Promise<T>,
+  refresh: () => Promise<unknown>,
+  onRefreshError: (error: unknown) => void = (error) =>
+    console.warn("Dashboard refresh after submission failed", error),
+): Promise<T> {
+  const result = await submit();
+  try {
+    await refresh();
+  } catch (error) {
+    onRefreshError(error);
+  }
+  return result;
+}
+
+export type WorkUnitAttempt<T> =
+  | { kind: "submitted"; result: T }
+  | { kind: "stale"; error: unknown }
+  | { kind: "gated"; error: unknown }
+  | { kind: "failed"; error: unknown; failures: number; abandoned: boolean };
+
+/**
+ * One run of a claimed unit with its retry accounting. Only a failed run that
+ * reached the model counts; success clears the unit's record.
+ */
+export async function attemptWorkUnit<T>(
+  failures: WorkUnitFailures,
+  key: string,
+  run: () => Promise<T>,
+  now: () => number,
+): Promise<WorkUnitAttempt<T>> {
+  let result: T;
+  try {
+    result = await run();
+  } catch (error) {
+    if (isStaleWorkUnitStateError(error)) return { kind: "stale", error };
+    if (isNodeGateError(error)) return { kind: "gated", error };
+    const count = recordWorkUnitFailure(failures, key, now());
+    return { kind: "failed", error, failures: count, abandoned: count >= MAX_WORK_UNIT_FAILURES };
+  }
+  failures.delete(key);
+  return { kind: "submitted", result };
 }
 
 type SnapshotLike = {

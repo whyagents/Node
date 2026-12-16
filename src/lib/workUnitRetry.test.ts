@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  attemptWorkUnit,
   countsAsWorkUnitFailure,
   isWorkUnitBlocked,
   loadWorkUnitFailures,
@@ -7,6 +8,7 @@ import {
   pickWorkUnit,
   recordWorkUnitFailure,
   saveWorkUnitFailures,
+  submitThenRefresh,
   WORK_UNIT_FAILURE_EXPIRY_MS,
   WORK_UNIT_FAILURE_RETRY_MS,
   WORK_UNIT_FAILURES_STORAGE_KEY,
@@ -126,13 +128,133 @@ describe("failure accounting", () => {
   it("abandons a unit only after the full budget", () => {
     const failures: WorkUnitFailures = new Map();
     const key = workUnitKey(CAMPAIGN, "u1");
-    const farFuture = Number.MAX_SAFE_INTEGER;
     for (let i = 1; i < MAX_WORK_UNIT_FAILURES; i += 1) {
       expect(recordWorkUnitFailure(failures, key, 0)).toBe(i);
       expect(isWorkUnitBlocked(failures, key, WORK_UNIT_FAILURE_RETRY_MS)).toBe(false);
     }
     recordWorkUnitFailure(failures, key, 0);
-    expect(isWorkUnitBlocked(failures, key, farFuture - WORK_UNIT_FAILURE_EXPIRY_MS)).toBe(true);
+    // Abandoned: blocked long after the backoff, until the record expires.
+    expect(isWorkUnitBlocked(failures, key, WORK_UNIT_FAILURE_EXPIRY_MS - 1)).toBe(true);
+  });
+});
+
+describe("submission and refresh sequence", () => {
+  const KEY = workUnitKey(CAMPAIGN, "u1");
+  const contribution = { receiptHash: "sha256:abc" };
+
+  function withPriorFailures(count: number) {
+    const failures: WorkUnitFailures = new Map();
+    for (let i = 0; i < count; i += 1) recordWorkUnitFailure(failures, KEY, 0);
+    return failures;
+  }
+
+  it("a dashboard refresh failure after a successful submission is not a failed run", async () => {
+    const failures = withPriorFailures(MAX_WORK_UNIT_FAILURES - 1);
+    const onRefreshError = vi.fn();
+    const outcome = await attemptWorkUnit(
+      failures,
+      KEY,
+      () =>
+        submitThenRefresh(
+          async () => contribution,
+          async () => {
+            throw new Error("get_network_dashboard failed");
+          },
+          onRefreshError,
+        ),
+      () => 1,
+    );
+    expect(outcome).toEqual({ kind: "submitted", result: contribution });
+    expect(onRefreshError).toHaveBeenCalledOnce();
+    expect(failures.has(KEY)).toBe(false);
+  });
+
+  it("refreshes after submitting, and only after", async () => {
+    const order: string[] = [];
+    const result = await submitThenRefresh(
+      async () => {
+        order.push("submit");
+        return contribution;
+      },
+      async () => void order.push("refresh"),
+    );
+    expect(result).toBe(contribution);
+    expect(order).toEqual(["submit", "refresh"]);
+  });
+
+  it("a model failure during submission counts, and does not refresh", async () => {
+    const failures = withPriorFailures(MAX_WORK_UNIT_FAILURES - 1);
+    const refresh = vi.fn(async () => undefined);
+    const outcome = await attemptWorkUnit(
+      failures,
+      KEY,
+      () =>
+        submitThenRefresh(async () => {
+          throw new Error("Model 'gpt-oss:20b' exhausted its output allowance on reasoning");
+        }, refresh),
+      () => 1,
+    );
+    expect(outcome).toMatchObject({ kind: "failed", failures: MAX_WORK_UNIT_FAILURES, abandoned: true });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "work unit claim has expired",
+    "worker already submitted a contribution for this work unit",
+    "work unit must be claimed by this worker before submission",
+    "work unit is claimed by another worker",
+    "work unit is already finalized by another contribution",
+    "contribution already known",
+    "Work unit was already settled by the network; local claim released.",
+  ])("claim-state error %j is stale, not a failure", async (message) => {
+    const failures = withPriorFailures(MAX_WORK_UNIT_FAILURES - 1);
+    const outcome = await attemptWorkUnit(
+      failures,
+      KEY,
+      async () => {
+        throw message;
+      },
+      () => 1,
+    );
+    expect(outcome.kind).toBe("stale");
+    expect(failures.get(KEY)?.failures).toBe(MAX_WORK_UNIT_FAILURES - 1);
+  });
+
+  it("verifier duty is gated, not a failure", async () => {
+    const failures = withPriorFailures(MAX_WORK_UNIT_FAILURES - 1);
+    const outcome = await attemptWorkUnit(
+      failures,
+      KEY,
+      async () => {
+        throw new Error("Verifier duty active: clear 1 independently verifiable pending receipt before claiming or running new audit work.");
+      },
+      () => 1,
+    );
+    expect(outcome.kind).toBe("gated");
+    expect(failures.get(KEY)?.failures).toBe(MAX_WORK_UNIT_FAILURES - 1);
+  });
+});
+
+describe("expiry during continuous operation", () => {
+  it("an abandoned unit unblocks after the expiry window without a reload", () => {
+    const failures: WorkUnitFailures = new Map();
+    const key = workUnitKey(CAMPAIGN, "u1");
+    for (let i = 0; i < MAX_WORK_UNIT_FAILURES; i += 1) recordWorkUnitFailure(failures, key, 0);
+    expect(isWorkUnitBlocked(failures, key, WORK_UNIT_FAILURE_EXPIRY_MS - 1)).toBe(true);
+    const eightDays = 8 * 24 * 60 * 60 * 1000;
+    expect(isWorkUnitBlocked(failures, key, eightDays)).toBe(false);
+    // A fresh failure after expiry starts a new budget.
+    expect(recordWorkUnitFailure(failures, key, eightDays)).toBe(1);
+  });
+
+  it("saving prunes expired records from the running map and storage", () => {
+    const storage = memoryStorage();
+    const failures: WorkUnitFailures = new Map();
+    recordWorkUnitFailure(failures, "c:old", 0);
+    recordWorkUnitFailure(failures, "c:new", WORK_UNIT_FAILURE_EXPIRY_MS);
+    saveWorkUnitFailures(storage, failures, WORK_UNIT_FAILURE_EXPIRY_MS + 1);
+    expect([...failures.keys()]).toEqual(["c:new"]);
+    expect(Object.keys(JSON.parse(storage.data.get(WORK_UNIT_FAILURES_STORAGE_KEY)!))).toEqual(["c:new"]);
   });
 });
 
@@ -141,7 +263,7 @@ describe("persistence", () => {
     const storage = memoryStorage();
     const failures: WorkUnitFailures = new Map();
     recordWorkUnitFailure(failures, "c:u1", 100);
-    saveWorkUnitFailures(storage, failures);
+    saveWorkUnitFailures(storage, failures, 100);
     expect(loadWorkUnitFailures(storage, 200).get("c:u1")).toEqual(failures.get("c:u1"));
   });
 

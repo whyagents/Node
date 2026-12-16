@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import guardianTargetIndex from "../../protocol/targets/guardian-target-index.json";
 import { isTauriRuntime } from "@/lib/utils";
+import { submitThenRefresh } from "@/lib/workUnitRetry";
 import { useCyphesStore } from "@/store/useCyphesStore";
 import type {
   AuditJob,
@@ -270,15 +271,17 @@ export function useP2P() {
     model: string,
     maxRuntimeSeconds?: number,
   ) {
-    const contribution = await invoke<NodeContribution>("run_claimed_work_unit", {
-      campaignId,
-      workUnitId,
-      provider,
-      model,
-      maxRuntimeSeconds,
-    });
-    await refreshNetworkDashboard();
-    return contribution;
+    return submitThenRefresh(
+      () =>
+        invoke<NodeContribution>("run_claimed_work_unit", {
+          campaignId,
+          workUnitId,
+          provider,
+          model,
+          maxRuntimeSeconds,
+        }),
+      refreshNetworkDashboard,
+    );
   }
 
   async function recordCampaignContribution(

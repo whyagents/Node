@@ -41,14 +41,14 @@ import {
 } from "@/lib/genesisAutoMode";
 import { isTauriRuntime } from "@/lib/utils";
 import {
-  countsAsWorkUnitFailure,
+  attemptWorkUnit,
   isStaleWorkUnitStateError,
   isWorkUnitBlocked,
   loadWorkUnitFailures,
   MAX_WORK_UNIT_FAILURES,
   pickWorkUnit,
-  recordWorkUnitFailure,
   saveWorkUnitFailures,
+  type WorkUnitAttempt,
   type WorkUnitFailures,
   workUnitKey,
 } from "@/lib/workUnitRetry";
@@ -400,19 +400,6 @@ function AppContent() {
     return isWorkUnitBlocked(workUnitFailures(), workUnitKey(campaignId, workUnitId), Date.now());
   }
 
-  function noteWorkUnitFailure(campaignId: string, workUnitId: string) {
-    const failures = workUnitFailures();
-    const count = recordWorkUnitFailure(failures, workUnitKey(campaignId, workUnitId), Date.now());
-    saveWorkUnitFailures(window.localStorage, failures);
-    return count;
-  }
-
-  function clearWorkUnitFailure(campaignId: string, workUnitId: string) {
-    const failures = workUnitFailures();
-    if (failures.delete(workUnitKey(campaignId, workUnitId))) {
-      saveWorkUnitFailures(window.localStorage, failures);
-    }
-  }
   const autoProviderFallbackRef = useRef(true);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
@@ -1267,46 +1254,61 @@ function AppContent() {
     const actionId = `${campaign.campaignId}:${workUnitId}`;
     setActionJobId(actionId);
     setRunningWorkUnitId(workUnitId);
-    let contribution: NodeContribution;
-    // Only the run itself is accounted against the unit. Refreshes after a
-    // successful submission, and node-level gates such as verifier duty, are
-    // not failures of this unit.
+    const failures = workUnitFailures();
+    let outcome: WorkUnitAttempt<NodeContribution>;
     try {
-      contribution = await p2p.runClaimedWorkUnit(
-        campaign.campaignId,
-        workUnitId,
-        runtimeProvider,
-        runtimeModel,
-        autoMode.maxRuntimeMinutes * 60,
+      // runClaimedWorkUnit never throws for a dashboard refresh after a
+      // successful submission (submitThenRefresh), and attemptWorkUnit counts
+      // only model-run failures, so neither consumes the unit's budget.
+      outcome = await attemptWorkUnit(
+        failures,
+        workUnitKey(campaign.campaignId, workUnitId),
+        () =>
+          p2p.runClaimedWorkUnit(
+            campaign.campaignId,
+            workUnitId,
+            runtimeProvider,
+            runtimeModel,
+            autoMode.maxRuntimeMinutes * 60,
+          ),
+        Date.now,
       );
-    } catch (error) {
-      if (isStaleWorkUnitStateError(error)) {
-        await refreshCampaignSnapshot(campaign.campaignId);
-        pushAutoPulse(`${campaign.protocolName} claim state refreshed`, "info");
-        return false;
-      }
-      if (countsAsWorkUnitFailure(error)) {
-        const failures = noteWorkUnitFailure(campaign.campaignId, workUnitId);
-        pushAutoPulse(
-          failures >= MAX_WORK_UNIT_FAILURES
-            ? `Skipping ${workUnitId} after ${failures} failed runs`
-            : `Run failed (${failures}/${MAX_WORK_UNIT_FAILURES}); retrying in 15 min`,
-          "warn",
-        );
-      }
-      throw error;
     } finally {
       setRunningWorkUnitId(null);
       setActionJobId(null);
     }
-    clearWorkUnitFailure(campaign.campaignId, workUnitId);
-    await refreshCampaignSnapshot(campaign.campaignId);
+    saveWorkUnitFailures(window.localStorage, failures, Date.now());
+
+    if (outcome.kind === "stale") {
+      await refreshCampaignSnapshot(campaign.campaignId);
+      pushAutoPulse(`${campaign.protocolName} claim state refreshed`, "info");
+      return false;
+    }
+    if (outcome.kind === "failed") {
+      pushAutoPulse(
+        outcome.abandoned
+          ? `Skipping ${workUnitId} after ${outcome.failures} failed runs`
+          : `Run failed (${outcome.failures}/${MAX_WORK_UNIT_FAILURES}); retrying in 15 min`,
+        "warn",
+      );
+      throw outcome.error;
+    }
+    if (outcome.kind === "gated") {
+      throw outcome.error;
+    }
+
+    // Count the submission before any refresh, so a refresh error cannot drop it.
     updateAutoCounter(setAutoCounters, (current) => ({
       ...current,
       workUnits: current.workUnits + 1,
     }));
     pushAutoPulse("Auto worker submitted signed contribution", "success");
-    setNotice(`Submitted ${campaign.protocolName}. Receipt ${contribution.receiptHash.slice(0, 19)}… is awaiting requester verification.`);
+    setNotice(`Submitted ${campaign.protocolName}. Receipt ${outcome.result.receiptHash.slice(0, 19)}… is awaiting requester verification.`);
+    try {
+      await refreshCampaignSnapshot(campaign.campaignId);
+    } catch (error) {
+      console.warn("Campaign refresh after submission failed", error);
+    }
     return true;
   }
 
