@@ -638,7 +638,7 @@ async fn run_openai_compatible_chat(
         .post(format!("{endpoint}/chat/completions"))
         .json(&json!({
             "model": model,
-            "temperature": 0.0,
+            "temperature": model_temperature(model),
             "max_tokens": MAX_MODEL_OUTPUT_TOKENS,
             "stream": true,
             "stream_options": {
@@ -810,11 +810,16 @@ fn ollama_cloud_model(model: &str) -> bool {
 }
 
 fn ollama_request_body(model: &str, prompt: &str) -> Value {
+    let think_override = std::env::var("CYPHES_OLLAMA_THINK").ok();
+    build_ollama_request_body(model, prompt, think_override.as_deref())
+}
+
+fn build_ollama_request_body(model: &str, prompt: &str, think_override: Option<&str>) -> Value {
     let mut body = json!({
         "model": model,
         "stream": true,
         "options": {
-            "temperature": 0.0,
+            "temperature": model_temperature(model),
             "num_predict": MAX_MODEL_OUTPUT_TOKENS
         },
         "messages": [
@@ -833,7 +838,54 @@ fn ollama_request_body(model: &str, prompt: &str) -> Value {
     if !ollama_cloud_model(model) {
         body["format"] = Value::String("json".to_string());
     }
+    // gpt-oss reasons at "medium" by default. On full audit prompts that spends
+    // the entire output cap on thinking and never emits the JSON answer
+    // (done_reason=length). "low" finishes well inside the cap.
+    if let Some(level) = ollama_think_level(model, think_override) {
+        body["think"] = Value::String(level.to_string());
+    }
     body
+}
+
+/// True for gpt-oss models however they are named: `gpt-oss:20b`,
+/// `GPT-OSS:120b-cloud`, `openai/gpt-oss-20b`, `library/gpt-oss:20b`.
+/// Temperature and think level both key off this one check.
+fn is_gpt_oss(model: &str) -> bool {
+    let model = model.trim().to_ascii_lowercase();
+    model
+        .rsplit('/')
+        .next()
+        .is_some_and(|name| name.starts_with("gpt-oss"))
+}
+
+/// Sampling temperature for audit requests. 0.0 everywhere except gpt-oss:
+/// under greedy decoding gpt-oss falls into a reasoning loop on large prompts
+/// (the same sentence repeated until the output cap, no answer emitted).
+/// OpenAI's recommended sampling for gpt-oss is temperature 1.0.
+fn model_temperature(model: &str) -> f64 {
+    if is_gpt_oss(model) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// Reasoning level sent as Ollama's `think` field. Only gpt-oss takes levels
+/// (`low`/`medium`/`high`); other thinking models take a boolean, so nothing is
+/// sent for them. `override_level` (from `CYPHES_OLLAMA_THINK`) replaces the
+/// default `low` for gpt-oss and is ignored for other models or if invalid.
+fn ollama_think_level(model: &str, override_level: Option<&str>) -> Option<&'static str> {
+    if !is_gpt_oss(model) {
+        return None;
+    }
+    let level = override_level
+        .map(|level| level.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    Some(match level.as_str() {
+        "medium" => "medium",
+        "high" => "high",
+        _ => "low",
+    })
 }
 
 async fn run_ollama_chat_once(
@@ -2831,12 +2883,69 @@ mod tests {
 
     #[test]
     fn ollama_cloud_requests_omit_unsupported_structured_output_format() {
-        let cloud = ollama_request_body("deepseek-v4-flash:0731-cloud", "prompt");
+        // Built with an explicit (absent) override so the assertions hold
+        // whatever CYPHES_OLLAMA_THINK is set to in the test environment.
+        let cloud = build_ollama_request_body("deepseek-v4-flash:0731-cloud", "prompt", None);
         assert!(cloud.get("format").is_none());
         assert_eq!(cloud["stream"], true);
 
-        let local = ollama_request_body("deepseek-r1:32b", "prompt");
+        let local = build_ollama_request_body("deepseek-r1:32b", "prompt", None);
         assert_eq!(local["format"], "json");
+        assert!(local.get("think").is_none());
+        assert_eq!(local["options"]["temperature"], 0.0);
+
+        let gpt_oss = build_ollama_request_body("gpt-oss:20b", "prompt", None);
+        assert_eq!(gpt_oss["think"], "low");
+        assert_eq!(gpt_oss["format"], "json");
+        assert_eq!(gpt_oss["options"]["temperature"], 1.0);
+    }
+
+    #[test]
+    fn gpt_oss_detection_is_consistent_across_model_names() {
+        for name in [
+            "gpt-oss:20b",
+            "GPT-OSS:120b-cloud",
+            "openai/gpt-oss-20b",
+            "library/gpt-oss:20b",
+            " gpt-oss:20b ",
+        ] {
+            assert!(is_gpt_oss(name), "{name}");
+            assert_eq!(model_temperature(name), 1.0, "{name}");
+            assert_eq!(ollama_think_level(name, None), Some("low"), "{name}");
+        }
+        for name in [
+            "deepseek-r1:32b",
+            "qwen3:8b",
+            "gpt-4o",
+            "my-gpt-oss-finetune",
+        ] {
+            assert!(!is_gpt_oss(name), "{name}");
+            assert_eq!(model_temperature(name), 0.0, "{name}");
+            assert_eq!(ollama_think_level(name, None), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn think_override_applies_only_to_gpt_oss() {
+        assert_eq!(ollama_think_level("gpt-oss:20b", Some("low")), Some("low"));
+        assert_eq!(
+            ollama_think_level("gpt-oss:20b", Some("MEDIUM")),
+            Some("medium")
+        );
+        assert_eq!(
+            ollama_think_level("gpt-oss:20b", Some(" high ")),
+            Some("high")
+        );
+        assert_eq!(
+            ollama_think_level("gpt-oss:20b", Some("bogus")),
+            Some("low")
+        );
+        // Other model families take a boolean `think`, not levels.
+        assert_eq!(ollama_think_level("deepseek-r1:32b", Some("high")), None);
+        assert_eq!(ollama_think_level("qwen3:8b", Some("low")), None);
+        let body = build_ollama_request_body("openai/gpt-oss-20b", "prompt", Some("high"));
+        assert_eq!(body["think"], "high");
+        assert_eq!(body["options"]["temperature"], 1.0);
     }
 
     #[test]

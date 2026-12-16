@@ -40,6 +40,18 @@ import {
   writeGenesisAutoModeSettings,
 } from "@/lib/genesisAutoMode";
 import { isTauriRuntime } from "@/lib/utils";
+import {
+  attemptWorkUnit,
+  isStaleWorkUnitStateError,
+  isWorkUnitBlocked,
+  loadWorkUnitFailures,
+  MAX_WORK_UNIT_FAILURES,
+  pickWorkUnit,
+  saveWorkUnitFailures,
+  type WorkUnitAttempt,
+  type WorkUnitFailures,
+  workUnitKey,
+} from "@/lib/workUnitRetry";
 import { useCyphesStore } from "@/store/useCyphesStore";
 import type {
   AuditRuntimeProgress,
@@ -160,18 +172,6 @@ function parseGitHubInput(value: string): GitHubInputTarget | null {
     kind,
     pathSegments,
   };
-}
-
-function isStaleWorkUnitStateError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    /already settled|already has submitted or reviewed work|already has reviewed work|already claimed by another node/i.test(
-      message,
-    ) ||
-    /only open work units can be claimed|claim the work unit before running it|work unit claim is missing locally/i.test(
-      message,
-    )
-  );
 }
 
 function repositoryFocusScope(
@@ -386,6 +386,20 @@ function AppContent() {
   const runtimeStartedAtRef = useRef<number | null>(null);
   const lastPhaseRef = useRef("");
   const autoBusyRef = useRef(false);
+  // Loaded lazily on first use, not on every render.
+  const workUnitFailuresRef = useRef<WorkUnitFailures | null>(null);
+
+  function workUnitFailures() {
+    if (!workUnitFailuresRef.current) {
+      workUnitFailuresRef.current = loadWorkUnitFailures(window.localStorage, Date.now());
+    }
+    return workUnitFailuresRef.current;
+  }
+
+  function workUnitBlocked(campaignId: string, workUnitId: string) {
+    return isWorkUnitBlocked(workUnitFailures(), workUnitKey(campaignId, workUnitId), Date.now());
+  }
+
   const autoProviderFallbackRef = useRef(true);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
@@ -1240,33 +1254,62 @@ function AppContent() {
     const actionId = `${campaign.campaignId}:${workUnitId}`;
     setActionJobId(actionId);
     setRunningWorkUnitId(workUnitId);
+    const failures = workUnitFailures();
+    let outcome: WorkUnitAttempt<NodeContribution>;
     try {
-      const contribution = await p2p.runClaimedWorkUnit(
-        campaign.campaignId,
-        workUnitId,
-        runtimeProvider,
-        runtimeModel,
-        autoMode.maxRuntimeMinutes * 60,
+      // runClaimedWorkUnit never throws for a dashboard refresh after a
+      // successful submission (submitThenRefresh), and attemptWorkUnit counts
+      // only model-run failures, so neither consumes the unit's budget.
+      outcome = await attemptWorkUnit(
+        failures,
+        workUnitKey(campaign.campaignId, workUnitId),
+        () =>
+          p2p.runClaimedWorkUnit(
+            campaign.campaignId,
+            workUnitId,
+            runtimeProvider,
+            runtimeModel,
+            autoMode.maxRuntimeMinutes * 60,
+          ),
+        Date.now,
       );
-      await refreshCampaignSnapshot(campaign.campaignId);
-      updateAutoCounter(setAutoCounters, (current) => ({
-        ...current,
-        workUnits: current.workUnits + 1,
-      }));
-      pushAutoPulse("Auto worker submitted signed contribution", "success");
-      setNotice(`Submitted ${campaign.protocolName}. Receipt ${contribution.receiptHash.slice(0, 19)}… is awaiting requester verification.`);
-      return true;
-    } catch (error) {
-      if (isStaleWorkUnitStateError(error)) {
-        await refreshCampaignSnapshot(campaign.campaignId);
-        pushAutoPulse(`${campaign.protocolName} claim state refreshed`, "info");
-        return false;
-      }
-      throw error;
     } finally {
       setRunningWorkUnitId(null);
       setActionJobId(null);
     }
+    saveWorkUnitFailures(window.localStorage, failures, Date.now());
+
+    if (outcome.kind === "stale") {
+      await refreshCampaignSnapshot(campaign.campaignId);
+      pushAutoPulse(`${campaign.protocolName} claim state refreshed`, "info");
+      return false;
+    }
+    if (outcome.kind === "failed") {
+      pushAutoPulse(
+        outcome.abandoned
+          ? `Skipping ${workUnitId} after ${outcome.failures} failed runs`
+          : `Run failed (${outcome.failures}/${MAX_WORK_UNIT_FAILURES}); retrying in 15 min`,
+        "warn",
+      );
+      throw outcome.error;
+    }
+    if (outcome.kind === "gated") {
+      throw outcome.error;
+    }
+
+    // Count the submission before any refresh, so a refresh error cannot drop it.
+    updateAutoCounter(setAutoCounters, (current) => ({
+      ...current,
+      workUnits: current.workUnits + 1,
+    }));
+    pushAutoPulse("Auto worker submitted signed contribution", "success");
+    setNotice(`Submitted ${campaign.protocolName}. Receipt ${outcome.result.receiptHash.slice(0, 19)}… is awaiting requester verification.`);
+    try {
+      await refreshCampaignSnapshot(campaign.campaignId);
+    } catch (error) {
+      console.warn("Campaign refresh after submission failed", error);
+    }
+    return true;
   }
 
   async function autoWorkerNextUnit() {
@@ -1280,50 +1323,25 @@ function AppContent() {
     }
 
     for (const campaign of workerCandidateCampaigns) {
-      const snapshot =
-        campaignSnapshots[campaign.campaignId] ||
-        (await refreshCampaignSnapshot(campaign.campaignId));
-      let myClaim = snapshot.claims.find((claim) => {
-        const hasContribution = snapshot.contributions.some(
-          (contribution) =>
-            contribution.workUnitId === claim.workUnitId &&
-            contribution.workerAgentId === agentId,
-        );
-        return claim.workerAgentId === agentId && claim.status === "claimed" && !hasContribution;
-      });
-      if (myClaim) {
-        if (campaignSnapshots[campaign.campaignId]) {
-          const freshSnapshot = await refreshCampaignSnapshot(campaign.campaignId);
-          myClaim = freshSnapshot.claims.find((claim) => {
-            const hasContribution = freshSnapshot.contributions.some(
-              (contribution) =>
-                contribution.workUnitId === claim.workUnitId &&
-                contribution.workerAgentId === agentId,
-            );
-            return claim.workerAgentId === agentId && claim.status === "claimed" && !hasContribution;
-          });
-          if (!myClaim) {
-            pushAutoPulse("Claim state refreshed", "info");
-            continue;
-          }
-        }
+      const cached = campaignSnapshots[campaign.campaignId];
+      const blocked = (workUnitId: string) => workUnitBlocked(campaign.campaignId, workUnitId);
+      let snapshot = cached || (await refreshCampaignSnapshot(campaign.campaignId));
+      let pick = pickWorkUnit(snapshot, agentId, blocked);
+      // A cached snapshot can be stale both ways: a held claim may have
+      // settled, or new work may have opened. Re-check against a fresh one,
+      // unless it offers an open unit (claiming validates that by itself).
+      if (cached && pick?.kind !== "open") {
+        snapshot = await refreshCampaignSnapshot(campaign.campaignId);
+        pick = pickWorkUnit(snapshot, agentId, blocked);
+      }
+      if (!pick) continue;
+      if (pick.kind === "claim") {
         pushAutoPulse("Running claimed unit", "info");
-        const worked = await autoRunWorkUnit(campaign, myClaim.workUnitId);
+        const worked = await autoRunWorkUnit(campaign, pick.workUnitId);
         if (worked) return true;
         continue;
       }
-      const contributionUnitById = new Map(
-        snapshot.contributions.map((item) => [item.contributionId, item.workUnitId]),
-      );
-      const settledUnitIds = new Set<string>();
-      for (const verification of snapshot.verifications) {
-        const unitId = contributionUnitById.get(verification.targetContributionId);
-        if (unitId) settledUnitIds.add(unitId);
-      }
-      const openUnit = snapshot.workUnits.find(
-        (unit) => unit.status === "open" && !settledUnitIds.has(unit.workUnitId),
-      );
-      if (!openUnit) continue;
+      const openUnit = pick.unit;
       const actionId = `${campaign.campaignId}:${openUnit.workUnitId}`;
       setActionJobId(actionId);
       try {
