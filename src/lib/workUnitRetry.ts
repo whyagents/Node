@@ -128,15 +128,23 @@ export function isStaleWorkUnitStateError(error: unknown) {
 }
 
 /**
- * Errors raised before the model ran, by node-level gates (verifier duty,
- * worker backpressure, node not started). Retrying later is correct, and they
- * must not count against the unit: three verifier interruptions would
- * otherwise abandon a unit the model never attempted.
+ * Errors raised before the model ran, by node-level gates. Retrying later is
+ * correct, and they must not count against the unit: a few verifier
+ * interruptions or a GitHub rate limit would otherwise abandon a unit the
+ * model never attempted.
  */
+const NODE_GATE_PATTERNS = [
+  /verifier duty active/i,
+  /worker backpressure active/i,
+  /p2p node has not started/i,
+  // github.rs: source fetch is paused until the rate-limit window resets.
+  /github rate limit reached/i, // "GitHub rate limit reached for (un)authenticated reads. ..."
+  /github paused until/i, // "GitHub paused until <time>. ..."
+];
+
 export function isNodeGateError(error: unknown) {
-  return /verifier duty active|worker backpressure active|p2p node has not started/i.test(
-    errorMessage(error),
-  );
+  const message = errorMessage(error);
+  return NODE_GATE_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 /** Whether a failed run should count toward abandoning the unit. */

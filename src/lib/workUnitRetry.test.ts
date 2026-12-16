@@ -220,18 +220,24 @@ describe("submission and refresh sequence", () => {
     expect(failures.get(KEY)?.failures).toBe(MAX_WORK_UNIT_FAILURES - 1);
   });
 
-  it("verifier duty is gated, not a failure", async () => {
+  it.each([
+    "Verifier duty active: clear 1 independently verifiable pending receipt before claiming or running new audit work.",
+    "GitHub rate limit reached for authenticated reads. CYPHES paused repository watching and will retry automatically. Retry at 2026-12-16 16:00:00 UTC.",
+    "GitHub rate limit reached for unauthenticated reads. CYPHES paused repository watching; add a local GitHub token for higher quota. Retry at 2026-12-16 16:00:00 UTC.",
+    "GitHub paused until 2026-12-16 16:00:00 UTC. GitHub rate limit reached for unauthenticated reads.",
+  ])("pre-model gate %j is gated, not a failure, even on the last attempt", async (message) => {
     const failures = withPriorFailures(MAX_WORK_UNIT_FAILURES - 1);
     const outcome = await attemptWorkUnit(
       failures,
       KEY,
       async () => {
-        throw new Error("Verifier duty active: clear 1 independently verifiable pending receipt before claiming or running new audit work.");
+        throw new Error(message);
       },
       () => 1,
     );
     expect(outcome.kind).toBe("gated");
     expect(failures.get(KEY)?.failures).toBe(MAX_WORK_UNIT_FAILURES - 1);
+    expect(isWorkUnitBlocked(failures, KEY, WORK_UNIT_FAILURE_RETRY_MS)).toBe(false);
   });
 });
 
