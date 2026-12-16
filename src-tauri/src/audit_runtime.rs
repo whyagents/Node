@@ -833,7 +833,27 @@ fn ollama_request_body(model: &str, prompt: &str) -> Value {
     if !ollama_cloud_model(model) {
         body["format"] = Value::String("json".to_string());
     }
+    // gpt-oss reasons at "medium" by default. On full audit prompts that spends
+    // the entire output cap on thinking and never emits the JSON answer
+    // (done_reason=length). "low" finishes well inside the cap.
+    // CYPHES_OLLAMA_THINK overrides the level (low, medium, high).
+    if let Some(level) = ollama_think_level(model) {
+        body["think"] = Value::String(level);
+    }
     body
+}
+
+fn ollama_think_level(model: &str) -> Option<String> {
+    if let Ok(level) = std::env::var("CYPHES_OLLAMA_THINK") {
+        let level = level.trim().to_ascii_lowercase();
+        if matches!(level.as_str(), "low" | "medium" | "high") {
+            return Some(level);
+        }
+    }
+    model
+        .to_ascii_lowercase()
+        .starts_with("gpt-oss")
+        .then(|| "low".to_string())
 }
 
 async fn run_ollama_chat_once(
@@ -2837,6 +2857,11 @@ mod tests {
 
         let local = ollama_request_body("deepseek-r1:32b", "prompt");
         assert_eq!(local["format"], "json");
+        assert!(local.get("think").is_none());
+
+        let gpt_oss = ollama_request_body("gpt-oss:20b", "prompt");
+        assert_eq!(gpt_oss["think"], "low");
+        assert_eq!(gpt_oss["format"], "json");
     }
 
     #[test]
