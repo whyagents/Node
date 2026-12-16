@@ -40,6 +40,18 @@ import {
   writeGenesisAutoModeSettings,
 } from "@/lib/genesisAutoMode";
 import { isTauriRuntime } from "@/lib/utils";
+import {
+  countsAsWorkUnitFailure,
+  isStaleWorkUnitStateError,
+  isWorkUnitBlocked,
+  loadWorkUnitFailures,
+  MAX_WORK_UNIT_FAILURES,
+  pickWorkUnit,
+  recordWorkUnitFailure,
+  saveWorkUnitFailures,
+  type WorkUnitFailures,
+  workUnitKey,
+} from "@/lib/workUnitRetry";
 import { useCyphesStore } from "@/store/useCyphesStore";
 import type {
   AuditRuntimeProgress,
@@ -160,49 +172,6 @@ function parseGitHubInput(value: string): GitHubInputTarget | null {
     kind,
     pathSegments,
   };
-}
-
-// A work unit that fails on this node's model (e.g. the model never emits an
-// answer within the output cap) fails the same way on every retry. Without a
-// budget the auto loop re-runs the still-claimed unit every tick forever and
-// starves every other unit. Back off after each failure, give up after a few.
-const WORK_UNIT_FAILURE_RETRY_MS = 15 * 60 * 1000;
-const MAX_WORK_UNIT_FAILURES = 3;
-const WORK_UNIT_FAILURES_STORAGE_KEY = "cyphes.autoWorkUnitFailures.v1";
-
-type WorkUnitFailureRecord = { failures: number; retryAfter: number };
-
-function loadWorkUnitFailures(): Map<string, WorkUnitFailureRecord> {
-  try {
-    const raw = window.localStorage.getItem(WORK_UNIT_FAILURES_STORAGE_KEY);
-    if (!raw) return new Map();
-    return new Map(Object.entries(JSON.parse(raw) as Record<string, WorkUnitFailureRecord>));
-  } catch {
-    return new Map();
-  }
-}
-
-function saveWorkUnitFailures(failures: Map<string, WorkUnitFailureRecord>) {
-  try {
-    window.localStorage.setItem(
-      WORK_UNIT_FAILURES_STORAGE_KEY,
-      JSON.stringify(Object.fromEntries(failures)),
-    );
-  } catch {
-    // Storage is best effort; the in-memory map still bounds this session.
-  }
-}
-
-function isStaleWorkUnitStateError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    /already settled|already has submitted or reviewed work|already has reviewed work|already claimed by another node/i.test(
-      message,
-    ) ||
-    /only open work units can be claimed|claim the work unit before running it|work unit claim is missing locally/i.test(
-      message,
-    )
-  );
 }
 
 function repositoryFocusScope(
@@ -417,28 +386,31 @@ function AppContent() {
   const runtimeStartedAtRef = useRef<number | null>(null);
   const lastPhaseRef = useRef("");
   const autoBusyRef = useRef(false);
-  const workUnitFailuresRef = useRef<Map<string, WorkUnitFailureRecord>>(loadWorkUnitFailures());
+  // Loaded lazily on first use, not on every render.
+  const workUnitFailuresRef = useRef<WorkUnitFailures | null>(null);
 
-  function isWorkUnitBlocked(campaignId: string, workUnitId: string) {
-    const record = workUnitFailuresRef.current.get(`${campaignId}:${workUnitId}`);
-    if (!record) return false;
-    return record.failures >= MAX_WORK_UNIT_FAILURES || Date.now() < record.retryAfter;
+  function workUnitFailures() {
+    if (!workUnitFailuresRef.current) {
+      workUnitFailuresRef.current = loadWorkUnitFailures(window.localStorage, Date.now());
+    }
+    return workUnitFailuresRef.current;
   }
 
-  function recordWorkUnitFailure(campaignId: string, workUnitId: string) {
-    const key = `${campaignId}:${workUnitId}`;
-    const failures = (workUnitFailuresRef.current.get(key)?.failures ?? 0) + 1;
-    workUnitFailuresRef.current.set(key, {
-      failures,
-      retryAfter: Date.now() + WORK_UNIT_FAILURE_RETRY_MS,
-    });
-    saveWorkUnitFailures(workUnitFailuresRef.current);
-    return failures;
+  function workUnitBlocked(campaignId: string, workUnitId: string) {
+    return isWorkUnitBlocked(workUnitFailures(), workUnitKey(campaignId, workUnitId), Date.now());
+  }
+
+  function noteWorkUnitFailure(campaignId: string, workUnitId: string) {
+    const failures = workUnitFailures();
+    const count = recordWorkUnitFailure(failures, workUnitKey(campaignId, workUnitId), Date.now());
+    saveWorkUnitFailures(window.localStorage, failures);
+    return count;
   }
 
   function clearWorkUnitFailure(campaignId: string, workUnitId: string) {
-    if (workUnitFailuresRef.current.delete(`${campaignId}:${workUnitId}`)) {
-      saveWorkUnitFailures(workUnitFailuresRef.current);
+    const failures = workUnitFailures();
+    if (failures.delete(workUnitKey(campaignId, workUnitId))) {
+      saveWorkUnitFailures(window.localStorage, failures);
     }
   }
   const autoProviderFallbackRef = useRef(true);
@@ -1295,41 +1267,47 @@ function AppContent() {
     const actionId = `${campaign.campaignId}:${workUnitId}`;
     setActionJobId(actionId);
     setRunningWorkUnitId(workUnitId);
+    let contribution: NodeContribution;
+    // Only the run itself is accounted against the unit. Refreshes after a
+    // successful submission, and node-level gates such as verifier duty, are
+    // not failures of this unit.
     try {
-      const contribution = await p2p.runClaimedWorkUnit(
+      contribution = await p2p.runClaimedWorkUnit(
         campaign.campaignId,
         workUnitId,
         runtimeProvider,
         runtimeModel,
         autoMode.maxRuntimeMinutes * 60,
       );
-      clearWorkUnitFailure(campaign.campaignId, workUnitId);
-      await refreshCampaignSnapshot(campaign.campaignId);
-      updateAutoCounter(setAutoCounters, (current) => ({
-        ...current,
-        workUnits: current.workUnits + 1,
-      }));
-      pushAutoPulse("Auto worker submitted signed contribution", "success");
-      setNotice(`Submitted ${campaign.protocolName}. Receipt ${contribution.receiptHash.slice(0, 19)}… is awaiting requester verification.`);
-      return true;
     } catch (error) {
       if (isStaleWorkUnitStateError(error)) {
         await refreshCampaignSnapshot(campaign.campaignId);
         pushAutoPulse(`${campaign.protocolName} claim state refreshed`, "info");
         return false;
       }
-      const failures = recordWorkUnitFailure(campaign.campaignId, workUnitId);
-      pushAutoPulse(
-        failures >= MAX_WORK_UNIT_FAILURES
-          ? `Skipping ${workUnitId} after ${failures} failed runs`
-          : `Run failed (${failures}/${MAX_WORK_UNIT_FAILURES}); retrying in 15 min`,
-        "warn",
-      );
+      if (countsAsWorkUnitFailure(error)) {
+        const failures = noteWorkUnitFailure(campaign.campaignId, workUnitId);
+        pushAutoPulse(
+          failures >= MAX_WORK_UNIT_FAILURES
+            ? `Skipping ${workUnitId} after ${failures} failed runs`
+            : `Run failed (${failures}/${MAX_WORK_UNIT_FAILURES}); retrying in 15 min`,
+          "warn",
+        );
+      }
       throw error;
     } finally {
       setRunningWorkUnitId(null);
       setActionJobId(null);
     }
+    clearWorkUnitFailure(campaign.campaignId, workUnitId);
+    await refreshCampaignSnapshot(campaign.campaignId);
+    updateAutoCounter(setAutoCounters, (current) => ({
+      ...current,
+      workUnits: current.workUnits + 1,
+    }));
+    pushAutoPulse("Auto worker submitted signed contribution", "success");
+    setNotice(`Submitted ${campaign.protocolName}. Receipt ${contribution.receiptHash.slice(0, 19)}… is awaiting requester verification.`);
+    return true;
   }
 
   async function autoWorkerNextUnit() {
@@ -1343,56 +1321,25 @@ function AppContent() {
     }
 
     for (const campaign of workerCandidateCampaigns) {
-      const snapshot =
-        campaignSnapshots[campaign.campaignId] ||
-        (await refreshCampaignSnapshot(campaign.campaignId));
-      let myClaim = snapshot.claims.find((claim) => {
-        const hasContribution = snapshot.contributions.some(
-          (contribution) =>
-            contribution.workUnitId === claim.workUnitId &&
-            contribution.workerAgentId === agentId,
-        );
-        return claim.workerAgentId === agentId && claim.status === "claimed" && !hasContribution;
-      });
-      if (myClaim && isWorkUnitBlocked(campaign.campaignId, myClaim.workUnitId)) {
-        myClaim = undefined;
+      const cached = campaignSnapshots[campaign.campaignId];
+      const blocked = (workUnitId: string) => workUnitBlocked(campaign.campaignId, workUnitId);
+      let snapshot = cached || (await refreshCampaignSnapshot(campaign.campaignId));
+      let pick = pickWorkUnit(snapshot, agentId, blocked);
+      // A cached snapshot can be stale both ways: a held claim may have
+      // settled, or new work may have opened. Re-check against a fresh one,
+      // unless it offers an open unit (claiming validates that by itself).
+      if (cached && pick?.kind !== "open") {
+        snapshot = await refreshCampaignSnapshot(campaign.campaignId);
+        pick = pickWorkUnit(snapshot, agentId, blocked);
       }
-      if (myClaim) {
-        if (campaignSnapshots[campaign.campaignId]) {
-          const freshSnapshot = await refreshCampaignSnapshot(campaign.campaignId);
-          myClaim = freshSnapshot.claims.find((claim) => {
-            const hasContribution = freshSnapshot.contributions.some(
-              (contribution) =>
-                contribution.workUnitId === claim.workUnitId &&
-                contribution.workerAgentId === agentId,
-            );
-            return claim.workerAgentId === agentId && claim.status === "claimed" && !hasContribution;
-          });
-          if (!myClaim) {
-            pushAutoPulse("Claim state refreshed", "info");
-            continue;
-          }
-        }
+      if (!pick) continue;
+      if (pick.kind === "claim") {
         pushAutoPulse("Running claimed unit", "info");
-        const worked = await autoRunWorkUnit(campaign, myClaim.workUnitId);
+        const worked = await autoRunWorkUnit(campaign, pick.workUnitId);
         if (worked) return true;
         continue;
       }
-      const contributionUnitById = new Map(
-        snapshot.contributions.map((item) => [item.contributionId, item.workUnitId]),
-      );
-      const settledUnitIds = new Set<string>();
-      for (const verification of snapshot.verifications) {
-        const unitId = contributionUnitById.get(verification.targetContributionId);
-        if (unitId) settledUnitIds.add(unitId);
-      }
-      const openUnit = snapshot.workUnits.find(
-        (unit) =>
-          unit.status === "open" &&
-          !settledUnitIds.has(unit.workUnitId) &&
-          !isWorkUnitBlocked(campaign.campaignId, unit.workUnitId),
-      );
-      if (!openUnit) continue;
+      const openUnit = pick.unit;
       const actionId = `${campaign.campaignId}:${openUnit.workUnitId}`;
       setActionJobId(actionId);
       try {
