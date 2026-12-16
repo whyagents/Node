@@ -1,4 +1,6 @@
-# WHY. Node v0.17.11 — Windows Installer and gpt-oss Reliability
+# WHY. Node v0.17.11 — macOS Apple Silicon and Windows x64
+
+[Windows x64](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg)
 
 v0.17.11 is the first packaged release under the **WHY. Node** name, and a
 non-mandatory mainnet release. It preserves the existing
@@ -27,6 +29,18 @@ An MSI (`WHY-Node_0.17.11_x64_en-US.msi`) is attached for managed deployment.
 Existing nodes keep their identity and ledger in `~/.cyphes`. If a CYPHES build
 is installed, uninstall it first so two copies do not run against the same
 identity.
+
+## Install on Apple Silicon Macs
+
+[Download WHY. Node v0.17.11 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg) and the [Mac checksum](https://github.com/whyagents/Node/releases/download/v0.17.11/SHA256SUMS-macOS-arm64.txt).
+This is a native arm64 build for Apple Silicon, including M5.
+
+1. Save both files in the same folder. In that folder, run `shasum -a 256 -c SHA256SUMS-macOS-arm64.txt`. Check that the disk image reports `OK`.
+2. Quit CYPHES or any previous copy of WHY Node from the menu bar. Keep `~/.cyphes` to retain your existing identity and ledger.
+3. Open the disk image, drag **WHY Node** to **Applications**, then eject the image and launch the app.
+
+The app is ad hoc signed and has no Apple notarization. macOS may block first launch.
+New installations start in verifier mode.
 
 ## Fixes
 
@@ -61,11 +75,9 @@ Ollama's default 4,096-token context truncates audit prompts. Run Ollama with
 - `cargo test`: 121 pass, 1 ignored (the existing network integration test).
 - The installer was tested on Windows 11: silent per-user install, launch from
   the Start menu, verifier mode by default, relay linked, receipts verified.
+- On an Apple M5, the disk image and app signature passed verification. The arm64 executable started in verifier mode with an isolated database.
 
-macOS builds for this version are not published; macOS users can keep running
-v0.17.10 or build from source.
-
-Verify the checksums in `SHA256SUMS.txt` before installing:
+For Windows, compare the installer hash with `SHA256SUMS.txt` before installing.
 
 ```powershell
 Get-FileHash .\WHY-Node_x64-setup.exe -Algorithm SHA256

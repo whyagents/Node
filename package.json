@@ -22,7 +22,7 @@
     "tauri": "tauri",
     "tauri:build:worker": "tauri build --config src-tauri/tauri.worker.conf.json",
     "tauri:build:partner": "tauri build --config src-tauri/tauri.partner.conf.json",
-    "release:mac:v0.17.10": "npm run tauri:build:worker"
+    "release:mac:v0.17.11": "npm run tauri:build:worker"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

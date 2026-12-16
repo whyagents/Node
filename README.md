@@ -63,6 +63,8 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
 
 ## Download
 
+[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.11)
+
 ### Windows
 
 **[Download WHY. Node for Windows (x64)](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe)**
@@ -85,27 +87,29 @@ nodes on isolated hardware, a dedicated OS account or a VM; see
 Current release: **v0.17.11**, the first packaged WHY. Node release. Release
 notes and checksums: [`release/v0.17.11/`](release/v0.17.11/). An MSI is
 attached to the [release](https://github.com/whyagents/Node/releases/tag/v0.17.11)
-for managed deployment.
+for managed deployment. Check Windows downloads against the
+[Windows checksums](release/v0.17.11/SHA256SUMS.txt).
 
-### macOS and Linux
+### macOS
 
-macOS installers are published for **v0.17.10** under the original **CYPHES**
-name; WHY. Node v0.17.11 for macOS is built from source.
+**[Download WHY. Node v0.17.11 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg)**
 
-- [Download CYPHES v0.17.10 for Apple Silicon Macs](https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_aarch64.dmg)
-- [Download CYPHES v0.17.10 for Intel Macs](https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64.dmg)
+This native arm64 build supports Apple Silicon, including M5 Macs. Download
+the [Mac checksum](https://github.com/whyagents/Node/releases/download/v0.17.11/SHA256SUMS-macOS-arm64.txt) and follow the [installation guide](docs/INSTALL.md)
+to verify the disk image before installing.
 
-These builds are ad hoc signed but not Apple-notarized yet. After
-dragging the app to Applications, Control-click the app, select **Open**, then
-confirm **Open**, or strip the quarantine attribute with
-`xattr -dr com.apple.quarantine`. Checksums: [`release/v0.17.10/`](release/v0.17.10/).
+Quit CYPHES or any previous copy of WHY Node, then open the disk image and
+drag **WHY Node** to **Applications**. Keep `~/.cyphes` to reuse your identity
+and ledger. New installations start in verifier mode. The app is ad hoc
+signed and has no Apple notarization, so macOS may block first launch.
 
-Linux has no prebuilt binary and is built from source — the normal cockpit on a
-desktop session, or **Headless nodes** below on a server or WSL2.
+Intel Mac users can find the previous x64 installer in the
+[v0.17.10 release](https://github.com/whyagents/Node/releases/tag/v0.17.10).
 
-All releases are mainnet-compatible: no database reset, and existing nodes keep
-their identity in `~/.cyphes`. Verify downloads against the published
-`SHA256SUMS.txt` before installing.
+### Linux
+
+[Build from source](#run-the-desktop-node) for a desktop session or follow
+the headless instructions below for a server or WSL2.
 
 ### Headless nodes
 
