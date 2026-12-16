@@ -63,29 +63,20 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
 
 ## Download
 
-The published **v0.17.10** installers carry the original **CYPHES** name.
-[Build WHY. Node from source](#run-the-desktop-node) for the branded UI. The latest packaged release and its
-checksums are linked below.
+**[Download WHY. Node v0.17.11 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg)**
 
-- [Download CYPHES v0.17.10 for Apple Silicon Macs](https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_aarch64.dmg)
-- [Download CYPHES v0.17.10 for Intel Macs](https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64.dmg)
-- [Download CYPHES v0.17.10 for Windows x64](https://github.com/whyagents/Node/releases/download/v0.17.10/CYPHES_0.17.10_x64-setup.exe)
+This native arm64 build runs on Apple Silicon, including M5 Macs.
+[Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.11) · [SHA-256 checksum](https://github.com/whyagents/Node/releases/download/v0.17.11/SHA256SUMS-macOS-arm64.txt) · [Installation guide](docs/INSTALL.md)
 
-Checksums and release notes: [`release/v0.17.10/`](release/v0.17.10/). Verify with
-`shasum -a 256 -c SHA256SUMS.txt` before installing.
+Quit any running copy of CYPHES or WHY Node, open the disk image and drag
+**WHY Node** to **Applications**. The app uses your existing node identity
+and ledger. New installations start in verifier mode.
 
-The attached `SHA256SUMS.txt` covers every published binary. Older nodes remain
-fully compatible: v0.17.10 changes only local worker scheduling and logging, so a
-v0.17.9 node settles, verifies and earns identically — it will simply keep
-retrying a work unit this release would have set aside.
+The Mac build is ad hoc signed and has no Apple notarization. macOS may
+block it on first launch. Verify the download before installing.
 
-Linux has no prebuilt binary and is built from source — the normal cockpit on a
-desktop session, or **Headless nodes** below on a server or WSL2.
-
-These builds are ad hoc signed but not Apple-notarized yet. After
-dragging the app to Applications, Control-click the app, select **Open**, then
-confirm **Open**, or strip the quarantine attribute with
-`xattr -dr com.apple.quarantine`.
+For Windows x64 or Intel Macs, see [all releases](https://github.com/whyagents/Node/releases).
+Linux users can [build from source](#run-the-desktop-node).
 
 ### Headless nodes
 
@@ -547,9 +538,8 @@ Artifact Two independently returns:
 - No private GitHub authorization.
 - No key rotation, recovery, block list, rate-limit UI, or multi-device owner
   identity.
-- The macOS installer is downloadable but not Apple-notarized. The Windows x64
-  setup build is unsigned. There is no Linux binary distribution or automatic
-  updater yet.
+- The Apple Silicon installer is ad hoc signed and has no Apple notarization.
+  There is no Linux binary distribution or automatic updater yet.
 
 ## Run The Desktop Node
 
