@@ -2,79 +2,335 @@ name: Release
 
 # Manual-only release build.
 #
-# WHY. Node public releases are currently built, checksummed, and uploaded from a
-# maintainer workstation so the published assets exactly match the audited
-# release folder. Keep this workflow manual to avoid tag-push builds replacing
-# locally verified binaries.
+# Signing is off by default and is switched on per platform when the workflow is
+# started. When it is on, a missing credential or a failed check stops the run:
+# this workflow never falls back to an unsigned file. Setup: docs/SIGNING.md.
+#
+# The app is compiled before any credential is available. Credentials reach only
+# the bundling steps that need them.
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build, for example v0.16.0"
+        description: "Release tag to build, for example v0.17.12 (a branch works for a test build)"
         required: true
         type: string
+      sign_macos:
+        description: "Sign and notarize the macOS builds"
+        type: boolean
+        default: false
+      sign_windows:
+        description: "Sign the Windows builds"
+        type: boolean
+        default: false
+      draft_release:
+        description: "Create a draft GitHub release (off: keep the files on the workflow run only)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  WORKER_CONFIG: src-tauri/tauri.worker.conf.json
 
 jobs:
-  build:
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: macos-latest
+    environment: ${{ inputs.sign_macos && 'release-signing' || '' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            rust_target: aarch64-apple-darwin
-            args: "--target aarch64-apple-darwin --config src-tauri/tauri.worker.conf.json"
-          - platform: macos-latest
-            rust_target: x86_64-apple-darwin
-            args: "--target x86_64-apple-darwin --config src-tauri/tauri.worker.conf.json"
-          - platform: windows-latest
-            rust_target: ""
-            args: "--config src-tauri/tauri.worker.conf.json"
-
-    runs-on: ${{ matrix.platform }}
+          - { arch: aarch64, target: aarch64-apple-darwin }
+          - { arch: x64, target: x86_64-apple-darwin }
+    env:
+      TARGET: ${{ matrix.target }}
+      BUNDLE_DIR: src-tauri/target/${{ matrix.target }}/release/bundle
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Install Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_target }}
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "src-tauri -> target"
+        run: |
+          rustup toolchain install stable --profile minimal --target "$TARGET"
+          rustup default stable
 
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Build and upload release
-        uses: tauri-apps/tauri-action@v0
+      - name: Compile
+        run: npm exec tauri -- build --no-bundle --ci --target "$TARGET" --config "$WORKER_CONFIG"
+
+      - name: Bundle without signing
+        if: ${{ !inputs.sign_macos }}
+        run: npm exec tauri -- bundle --ci --target "$TARGET" --bundles app,dmg --config "$WORKER_CONFIG"
+
+      - name: Bundle, sign and notarize the app
+        if: ${{ inputs.sign_macos }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+                      APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set. See docs/SIGNING.md."
+              exit 1
+            fi
+          done
+          case "$APPLE_SIGNING_IDENTITY" in
+            "Developer ID Application: "*) ;;
+            *) echo "::error::APPLE_SIGNING_IDENTITY must start with 'Developer ID Application: '"; exit 1 ;;
+          esac
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          (umask 077 && printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$APPLE_API_KEY_PATH")
+          unset APPLE_API_PRIVATE_KEY
+          npm exec tauri -- bundle --ci --target "$TARGET" --bundles app,dmg \
+            --config "$WORKER_CONFIG" --config src-tauri/tauri.signed.conf.json
+
+      - name: Notarize the disk image
+        if: ${{ inputs.sign_macos }}
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          dmg=$(ls "$BUNDLE_DIR"/dmg/*.dmg)
+          # notarytool can exit 0 for a rejected file, so read the status itself.
+          xcrun notarytool submit "$dmg" --wait --timeout 45m --output-format json \
+            --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" \
+            | tee "$RUNNER_TEMP/notary.json"
+          test "$(jq -r .status "$RUNNER_TEMP/notary.json")" = "Accepted"
+          xcrun stapler staple "$dmg"
+
+      - name: Remove the notarization key
+        if: ${{ always() && inputs.sign_macos }}
+        run: rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Check what users will download
+        env:
+          SIGNED: ${{ inputs.sign_macos }}
+          IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+        run: |
+          dmg=$(ls "$BUNDLE_DIR"/dmg/*.dmg)
+          mnt="$RUNNER_TEMP/mnt"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
+          trap 'hdiutil detach "$mnt" -force' EXIT
+          app="$mnt/WHY Node.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [ "$SIGNED" = "true" ]; then
+            info=$(codesign -dvv "$app" 2>&1)
+            echo "$info"
+            grep -qF "Authority=$IDENTITY" <<< "$info"
+            grep -qE 'flags=.*runtime' <<< "$info"
+            xcrun stapler validate "$app"
+            xcrun stapler validate "$dmg"
+            spctl --assess --type execute --verbose=2 "$app"
+            spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          fi
+
+      - name: Collect
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir out
+          cp "$BUNDLE_DIR"/dmg/*.dmg "out/WHY-Node_${version}_${ARCH}.dmg"
+
+      - name: Keep the files on this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          tagName: ${{ inputs.tag }}
-          releaseName: "WHY. Node ${{ inputs.tag }}"
-          releaseBody: |
-            WHY. Node ${{ inputs.tag }} manual release build.
+          name: macos-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
 
-            These builds are ad hoc signed but not Apple-notarized. On macOS, drag
-            the app to Applications, then Control-click it and choose Open. The
-            Windows x64 setup build is unsigned.
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    environment: ${{ inputs.sign_windows && 'release-signing' || '' }}
+    permissions:
+      contents: read
+      id-token: write # short-lived Azure login; no Azure password is stored
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
 
-            Verify published checksums before installation.
-          releaseDraft: true
-          prerelease: false
-          includeUpdaterJson: false
-          args: ${{ matrix.args }}
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Compile
+        run: npm exec tauri -- build --no-bundle --ci --config $env:WORKER_CONFIG
+
+      - name: Bundle without signing
+        if: ${{ !inputs.sign_windows }}
+        run: npm exec tauri -- bundle --ci --bundles nsis,msi --config $env:WORKER_CONFIG
+
+      - name: Prepare Artifact Signing
+        if: ${{ inputs.sign_windows }}
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          ENDPOINT: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          CLIENT_VERSION: "1.0.151"
+          CLIENT_SHA256: "35375a4bc4e1102da729fc3d8d9925f774c3baae6b8b7ff6398d948ca9ab0d8a"
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($name in "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "ENDPOINT", "ACCOUNT", "PROFILE") {
+            if (-not [Environment]::GetEnvironmentVariable($name)) {
+              Write-Output "::error::The setting for $name is missing. See docs/SIGNING.md."
+              exit 1
+            }
+          }
+
+          $zip = "$env:RUNNER_TEMP\signing-client.zip"
+          $dir = "$env:RUNNER_TEMP\signing-client"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.ArtifactSigning.Client/$env:CLIENT_VERSION" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:CLIENT_SHA256) { throw "Signing client checksum does not match" }
+          Expand-Archive $zip $dir
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe was not found" }
+
+          $metadata = "$env:RUNNER_TEMP\signing-metadata.json"
+          @{
+            Endpoint = $env:ENDPOINT
+            CodeSigningAccountName = $env:ACCOUNT
+            CertificateProfileName = $env:PROFILE
+          } | ConvertTo-Json | Set-Content $metadata -Encoding utf8NoBOM
+
+          $config = "$env:RUNNER_TEMP\tauri.sign-windows.json"
+          @{ bundle = @{ windows = @{ signCommand = @{
+            cmd = "pwsh"
+            args = @("-NoProfile", "-NonInteractive", "-File", "$env:GITHUB_WORKSPACE\scripts\sign-windows.ps1", "%1")
+          } } } } | ConvertTo-Json -Depth 6 | Set-Content $config -Encoding utf8NoBOM
+
+          @(
+            "ARTIFACT_SIGNING_DLIB=$dir\bin\x64\Azure.CodeSigning.Dlib.dll"
+            "ARTIFACT_SIGNING_METADATA=$metadata"
+            "SIGNTOOL_PATH=$signtool"
+            "SIGN_CONFIG=$config"
+          ) | Add-Content $env:GITHUB_ENV
+
+      # Sign in after compiling: the GitHub login token lives only a few minutes.
+      - name: Azure login
+        if: ${{ inputs.sign_windows }}
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Bundle and sign
+        if: ${{ inputs.sign_windows }}
+        run: npm exec tauri -- bundle --ci --bundles nsis,msi --config $env:WORKER_CONFIG --config $env:SIGN_CONFIG
+
+      - name: Check signatures
+        if: ${{ inputs.sign_windows }}
+        env:
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not $env:PUBLISHER) { throw "WINDOWS_PUBLISHER is not set. See docs/SIGNING.md." }
+          $setup = (Get-ChildItem src-tauri\target\release\bundle\nsis\*-setup.exe).FullName
+          $msi = (Get-ChildItem src-tauri\target\release\bundle\msi\*.msi).FullName
+          # Install the way a user does, so the app and uninstaller are checked too.
+          $dir = "$env:RUNNER_TEMP\installed"
+          Start-Process $setup -ArgumentList "/S", "/D=$dir" -Wait
+          $installed = (Get-ChildItem $dir -Recurse -Filter *.exe).FullName
+          if (@($installed).Count -lt 2) { throw "Expected the app and its uninstaller in $dir" }
+          foreach ($file in @($setup, $msi) + $installed) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file
+            $name = $sig.SignerCertificate.GetNameInfo("SimpleName", $false)
+            Write-Output "$($sig.Status) | $name | $file"
+            if ($sig.Status -ne "Valid") { throw "Signature is not valid: $file" }
+            if ($name -ne $env:PUBLISHER) { throw "Unexpected publisher on $file" }
+            if (-not $sig.TimeStamperCertificate) { throw "No timestamp on $file" }
+          }
+
+      - name: Collect
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Get-Content src-tauri\tauri.conf.json | ConvertFrom-Json).version
+          New-Item -ItemType Directory out | Out-Null
+          $setup = (Get-ChildItem src-tauri\target\release\bundle\nsis\*-setup.exe).FullName
+          $msi = (Get-ChildItem src-tauri\target\release\bundle\msi\*.msi).FullName
+          Copy-Item $setup "out\WHY-Node_${version}_x64-setup.exe"
+          Copy-Item $setup "out\WHY-Node_x64-setup.exe"
+          Copy-Item $msi "out\WHY-Node_${version}_x64_en-US.msi"
+
+      - name: Keep the files on this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-x64
+          path: out/*
+          if-no-files-found: error
+
+  draft:
+    name: Checksums and draft release
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Collect all files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd files
+          sha256sum WHY-Node_*.dmg > SHA256SUMS-macOS.txt
+          sha256sum WHY-Node_*.exe WHY-Node_*.msi > SHA256SUMS.txt
+          cat SHA256SUMS-macOS.txt SHA256SUMS.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the draft
+        if: ${{ inputs.draft_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SIGN_MACOS: ${{ inputs.sign_macos }}
+          SIGN_WINDOWS: ${{ inputs.sign_windows }}
+        run: |
+          mac="The macOS builds are ad hoc signed and have no Apple notarization, so macOS may block first launch."
+          win="The Windows builds are not code-signed, so SmartScreen warns and Smart App Control blocks them."
+          if [ "$SIGN_MACOS" = "true" ]; then mac="The macOS builds are signed with a Developer ID and notarized by Apple."; fi
+          if [ "$SIGN_WINDOWS" = "true" ]; then win="The Windows builds are code-signed. SmartScreen can still warn while a new release builds reputation."; fi
+          printf '%s\n\n%s\n\n%s\n' "$mac" "$win" "Verify published checksums before installation." > notes.md
+          # Fails if the tag does not exist or already has a release, so it never
+          # replaces published files.
+          gh release create "$TAG" files/* --draft --verify-tag \
+            --title "WHY. Node $TAG" --notes-file notes.md
