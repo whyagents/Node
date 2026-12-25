@@ -10,27 +10,36 @@ worker that was on stays on.
 ## What is new
 
 - **Balance.** The main screen shows your verified credits in dollars, at
-  1 credit = $0.00001. Credits can't be redeemed yet, and the final redeem ratio
-  is subject to change.
+  1 credit = $0.00001, and what you earned today. When credits arrive, the amount
+  rolls to its new value. While a percentage is on the screen, such as during a
+  review, the balance moves to the top. Credits can't be redeemed yet, and the
+  final redeem ratio is subject to change.
 - **Dark by default.** Use the sun or moon button to switch. If you already chose
   light, the app stays light.
+- **One view.** The logo and the controls now sit on the main view. The separate
+  bar at the top is gone.
 
 ## What is fixed
 
-- **Only models that can review code are offered.** Embedding, ranking and speech
-  models are left out. If you have no other model, the app says so.
+- **Models that can't review code are left out.** The app asks LM Studio and Ollama
+  what each model can do, and leaves out the ones that only embed, rank, decide or
+  speak. If you have no other model, it says so.
 - **Double-clicking Set up worker** opens the setup and no longer starts the worker.
-- **The app remembers your model** and its provider after a restart.
+- **The app remembers your model** and its provider after a restart. If that model
+  isn't available, another one stands in and the app says so. Your choice returns
+  when the model does.
 - **The connection panel** lists the IDs of the peers you are connected to, and
   marks your own as **This computer**.
 - **Windows:** the second set of window buttons, which did nothing, is gone.
 - **macOS before 12.3:** opening a panel no longer blanks the window.
 
-Three smaller changes:
+Smaller changes:
 
 - A worker without a usable model waits. It used to keep creating new review
   campaigns that it could not work on.
-- A slow model server no longer blocks **Start worker** once a model is chosen.
+- A slow model server no longer blocks **Start worker** once a model is chosen, and
+  a server you start after the app is found within 15 seconds.
+- On a Mac, the window no longer flashes white when the app opens.
 - The numbers no longer shift sideways when **Checks today** is open.
 
 ## Install on Windows
@@ -63,8 +72,9 @@ launch.
 
 ## Known limits
 
-- Models are recognised by name. If a chat model is missing from the list, its
-  name looks like an embedding, ranking or speech model.
+- Older versions of LM Studio and Ollama don't say what a model can do. The app then
+  goes by the name, so it can still offer a model that can't review code, or leave
+  out one that can.
 - The balance is this computer's own count of verified credits. There is no
   shared ledger and no way to redeem credits yet.
 

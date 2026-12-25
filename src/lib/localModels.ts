@@ -1,18 +1,21 @@
 import type { LocalModelList } from "@/types";
 
-// Local servers list every model they hold, including ones that turn text into numbers,
-// rank it or transcribe speech. Those cannot write a review.
-const CANNOT_REVIEW = /embed|minilm|rerank|paraphrase|\b(bge|gte|e5|clip|whisper|tts)\b/i;
+// Local servers list every model they hold, including ones that turn text into numbers, rank it,
+// draw or speak. Newer servers say which models can chat. For older ones the name has to do.
+const NO_CHAT = /embed|minilm|mpnet|rerank|paraphrase|(^|[^a-z0-9])(bge|gte|e5|clip|whisper|tts)([^a-z0-9]|$)/i;
+// These do chat, but only to judge whether a text is safe or to read text from a picture.
+const OTHER_JOB = /shieldgemma|guard|(^|[^a-z0-9])ocr|ocr([^a-z0-9]|$)/i;
 
-export function canReview(model: string) {
-  return !CANNOT_REVIEW.test(model);
+export function canReview(model: string, canChat?: boolean) {
+  return (canChat ?? !NO_CHAT.test(model)) && !OTHER_JOB.test(model);
 }
 
 export function forReview(listing: LocalModelList): LocalModelList {
+  const usable = (model: string) => canReview(model, listing.canChat?.[model]);
   return {
     ...listing,
-    models: listing.models.filter(canReview),
-    unusable: listing.models.filter((model) => !canReview(model)),
+    models: listing.models.filter(usable),
+    unusable: listing.models.filter((model) => !usable(model)),
   };
 }
 

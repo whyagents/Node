@@ -1,0 +1,120 @@
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { Info, Item } from "./layout/Details";
+import { balanceParts, CREDIT_RATE, formatBalance } from "@/lib/balance";
+
+// How long "+$0.00004" stays before the pill shows the day's total again.
+const GAIN_MS = 2400;
+
+// Animations stand still in a hidden window, so nothing there may wait for one to appear.
+const onScreen = () => !document.hidden;
+
+// Credits that arrived just now. Reading the ledger for the first time is not a gain.
+function useGain(credits: number | null) {
+  const last = useRef(credits);
+  const [gain, setGain] = useState({ credits: 0, count: 0 });
+  useEffect(() => {
+    const before = last.current;
+    last.current = credits;
+    if (before === null || credits === null || credits <= before || !onScreen()) {
+      setGain((gain) => (gain.credits ? { ...gain, credits: 0 } : gain));
+      return;
+    }
+    // Credits that follow while the last gain still shows are added to it.
+    setGain((gain) => ({ credits: gain.credits + credits - before, count: gain.count + 1 }));
+    const timer = window.setTimeout(() => setGain((gain) => ({ ...gain, credits: 0 })), GAIN_MS);
+    return () => window.clearTimeout(timer);
+  }, [credits]);
+  return gain;
+}
+
+// A digit that changes rolls: the old one leaves upwards and the new one follows it in.
+function Digit({ char, order }: { char: string; order: number }) {
+  const [rises] = useState(onScreen);
+  const [shown, setShown] = useState({ char, before: "" });
+  if (shown.char !== char) setShown({ char, before: onScreen() ? shown.char : "" });
+  return (
+    <span className={"digit" + (rises ? " rise" : "") + (shown.before ? " roll" : "")} style={{ "--i": order } as CSSProperties}>
+      <i key={shown.char} onAnimationEnd={() => setShown({ char: shown.char, before: "" })}>
+        {shown.char}
+      </i>
+      {shown.before && <i className="out">{shown.before}</i>}
+    </span>
+  );
+}
+
+function Amount({ credits }: { credits: number }) {
+  const { whole, tail, width } = balanceParts(credits);
+  // Counted from the right, so digits keep their place when the amount gets longer.
+  const digits = (text: string, from: number) =>
+    [...text].map((char, i) => <Digit key={text.length - i} char={char} order={from + i} />);
+  return (
+    <span className="amount" style={{ "--em": width } as CSSProperties}>
+      <span className="sign">$</span>
+      <span>{digits(whole, 0)}</span>
+      <span className="tail">{digits(tail, whole.length)}</span>
+      <sup>*</sup>
+    </span>
+  );
+}
+
+interface BalanceProps {
+  // Verified credits. Null until the ledger is read, so nobody sees a false zero.
+  credits: number | null;
+  today: number;
+  // Among the controls at the top, while a percentage has the main place.
+  small?: boolean;
+  // Leaves more room for a long headline.
+  tight?: boolean;
+}
+
+export function Balance({ credits, today, small, tight }: BalanceProps) {
+  const gain = useGain(credits);
+  const earning = gain.credits > 0;
+  const chip = earning && (
+    <span className="gain" key={gain.count}>
+      +{formatBalance(gain.credits)}
+    </span>
+  );
+  const amount = credits === null ? <span className="amount none">—</span> : <Amount credits={credits} />;
+  const [tone, note] =
+    credits === null
+      ? ["", "Not loaded yet"]
+      : credits === 0
+        ? ["first", "First credits land here"]
+        : today > 0
+          ? ["up", `+${formatBalance(today)} today`]
+          : ["", "No new credits yet today"];
+  return (
+    <Info
+      className={(small ? "purse" : "balance") + (tight ? " tight" : "") + (earning ? " earning" : "")}
+      label="Balance"
+      spoken={credits === null ? "Balance, not loaded yet" : `Balance ${formatBalance(credits)}`}
+      trigger={
+        small ? (
+          <>
+            <span className="label">Balance</span>
+            {amount}
+            {chip}
+          </>
+        ) : (
+          <>
+            <span className="field">
+              Balance <ChevronRight size={14} />
+            </span>
+            {amount}
+            <span className={"today " + tone}>
+              <span>{note}</span>
+              {chip}
+            </span>
+          </>
+        )
+      }
+    >
+      <Item name="Verified credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
+      {credits !== null && <Item name="Earned today">{today.toLocaleString()}</Item>}
+      <Item name="Rate">{CREDIT_RATE}</Item>
+      <p>Credits can’t be redeemed yet. Final redeem ratio subject to change.</p>
+    </Info>
+  );
+}

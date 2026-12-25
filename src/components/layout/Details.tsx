@@ -92,9 +92,12 @@ export function Info({
   label,
   className,
   trigger,
+  spoken,
   children,
 }: {
   label: string;
+  // For screen readers, where the trigger's own text would be hard to follow.
+  spoken?: string;
   className: string;
   trigger: ReactNode;
   children: ReactNode;
@@ -108,7 +111,7 @@ export function Info({
         title={label}
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
-        aria-label={className === "icon" ? label : undefined}
+        aria-label={spoken ?? (className === "icon" ? label : undefined)}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
         {trigger}

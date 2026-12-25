@@ -339,6 +339,8 @@ export interface LocalModelList {
   providerLabel: string;
   connected: boolean;
   models: string[];
+  // What the server says about each model. Models it says nothing about are missing.
+  canChat?: Record<string, boolean>;
   // Models the server listed that cannot write a review.
   unusable?: string[];
   message: string;

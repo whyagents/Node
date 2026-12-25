@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CreditAllocation } from "@/types";
-import { checksToday, readoutFor, type ReadoutState } from "./Readout";
+import { checksToday, creditsToday, readoutFor, type ReadoutState } from "./Readout";
 
 const online: ReadoutState = {
   native: true,
@@ -71,5 +71,12 @@ describe("Node window status", () => {
       ({ buckets: { participation: 0, verification, coverage: 0, finding: 0, bonusAllocationPlaceholder: 0 }, issuedAt: issuedAt?.toISOString() }) as CreditAllocation;
     const list = [credit(40, new Date(2026, 11, 21, 9)), credit(4, new Date(2026, 11, 21, 1)), credit(40, new Date(2026, 11, 20, 23)), credit(0, new Date(2026, 11, 21, 9)), credit(40)];
     expect(checksToday(list, now)).toBe(2);
+  });
+  it("adds up every credit issued on the local day, for reviews and for checks", () => {
+    const now = new Date(2026, 11, 21, 12);
+    const credit = (total: number, issuedAt?: Date) => ({ total, issuedAt: issuedAt?.toISOString() }) as CreditAllocation;
+    const list = [credit(40, new Date(2026, 11, 21, 0, 1)), credit(4, new Date(2026, 11, 21, 11)), credit(9, new Date(2026, 11, 20, 23, 59)), credit(7)];
+    expect(creditsToday(list, now)).toBe(44);
+    expect(creditsToday([], now)).toBe(0);
   });
 });

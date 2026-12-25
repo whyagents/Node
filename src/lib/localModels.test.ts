@@ -27,6 +27,11 @@ describe("models that can review code", () => {
       "paraphrase-multilingual",
       "jina-reranker-v2",
       "whisper-large-v3",
+      "all-mpnet-base-v2",
+      "bge_m3",
+      "llama-guard3:8b",
+      "shieldgemma:2b",
+      "deepseek-ocr",
     ])
       expect(canReview(name), name).toBe(false);
   });
@@ -46,16 +51,23 @@ describe("models that can review code", () => {
     ])
       expect(canReview(name), name).toBe(true);
   });
+  it("believes the server over the name", () => {
+    expect(canReview("clef:latest", false)).toBe(false);
+    expect(canReview("phonon:latest", false)).toBe(false);
+    expect(canReview("embedded-coder:7b", true)).toBe(true);
+    expect(canReview("llama-guard3:8b", true)).toBe(false);
+  });
   it("splits a server's list and remembers what was left out", () => {
     const listing = forReview({
       provider: "lmstudio",
       providerLabel: "LM Studio",
       connected: true,
-      models: ["text-embedding-nomic-embed-text-v1.5", "lm-a"],
+      models: ["a-decision-model", "text-embedding-nomic-embed-text-v1.5", "lm-a"],
+      canChat: { "a-decision-model": false, "lm-a": true },
       message: "",
     });
     expect(listing.models).toEqual(["lm-a"]);
-    expect(listing.unusable).toEqual(["text-embedding-nomic-embed-text-v1.5"]);
+    expect(listing.unusable).toEqual(["a-decision-model", "text-embedding-nomic-embed-text-v1.5"]);
   });
 });
 

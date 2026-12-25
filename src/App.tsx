@@ -9,7 +9,8 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
-import { checksToday, OFFLINE_AFTER_MS, Readout } from "@/components/Readout";
+import { Balance } from "@/components/Balance";
+import { checksToday, creditsToday, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
 import {
@@ -347,6 +348,7 @@ function AppContent() {
   const [, setActionJobId] = useState<string | null>(null);
   const [savedChoice] = useState(() => readModelChoice(() => window.localStorage, RUNTIME_PROVIDER_OPTIONS));
   const modelChoice = useRef(savedChoice);
+  const [, setShownChoice] = useState(savedChoice);
   const [runtimeProvider, setRuntimeProvider] = useState(savedChoice?.provider || "lmstudio");
   const [runtimeModels, setRuntimeModels] = useState<string[]>([]);
   const [runtimeModel, setRuntimeModel] = useState("");
@@ -394,8 +396,8 @@ function AppContent() {
   const discoveryRequest = useRef(0);
   const discoveryFloor = useRef(0);
   const switchingProvider = useRef(false);
-  // Look at the other provider only while nobody has chosen one on this computer.
-  const autoProviderFallbackRef = useRef(!savedChoice);
+  // Until a model turns up or someone chooses a provider, look at every provider.
+  const searchAllProviders = useRef(!savedChoice);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
   const lastGitHubPauseRef = useRef("");
@@ -623,7 +625,10 @@ function AppContent() {
       }
     }
     if (request < discoveryFloor.current) return listing;
-    if (listing.models.length > 0) discoveryFloor.current = request;
+    if (listing.models.length > 0) {
+      discoveryFloor.current = request;
+      searchAllProviders.current = false;
+    }
     if (selectedProvider !== provider) {
       discoveryFloor.current = discoveryRequest.current + 1;
       setRuntimeProvider(selectedProvider);
@@ -640,7 +645,14 @@ function AppContent() {
   }
 
   function chooseModel(provider: string, model?: string) {
+    searchAllProviders.current = false;
     modelChoice.current = saveModelChoice(() => window.localStorage, modelChoice.current, provider, model);
+    setShownChoice(modelChoice.current);
+  }
+
+  // Starting the worker confirms the model on screen, unless it only stands in for the chosen one.
+  function confirmModel(provider: string, model: string) {
+    chooseModel(provider, modelChoice.current?.models[provider] || model);
   }
 
   async function enableWorkMode() {
@@ -672,7 +684,7 @@ function AppContent() {
       setNotice(message);
       return;
     }
-    chooseModel(runtimeProvider, selectedModel);
+    confirmModel(runtimeProvider, selectedModel);
     setAutoMode((current) => ({
       ...current,
       autoVerifier: true,
@@ -756,11 +768,9 @@ function AppContent() {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    const allowFallback = autoProviderFallbackRef.current && !runtimeModel;
-    autoProviderFallbackRef.current = false;
-    const discover = (fallback = false) => refreshRuntimeModels(runtimeProvider, fallback)
+    const discover = () => refreshRuntimeModels(runtimeProvider, searchAllProviders.current)
       .catch(() => setNotice("Could not check local models. Check the local server and try again."));
-    void discover(allowFallback);
+    void discover();
     const timer = window.setInterval(() => {
       void discover();
     }, 15_000);
@@ -1505,25 +1515,32 @@ function AppContent() {
   const pause = githubAccessStatus?.paused ? githubPauseEventLabel(githubAccessStatus) : null;
   const today = new Date().toDateString();
   const checks = useMemo(() => checksToday(creditSummary.allocations), [creditSummary, today]);
+  const earnedToday = useMemo(() => creditsToday(creditSummary.allocations), [creditSummary, today]);
   const closeInspector = () => setReceiptInspectorMode(null);
+  const chosenModel = modelChoice.current?.models[runtimeProvider];
+  const missingModel = runtimeModel && chosenModel && chosenModel !== runtimeModel ? chosenModel : "";
+
+  const credits = networkSummary ? creditSummary.total : null;
+  const readout: ReadoutState = {
+    native, status: nodeStatus, offline: link === "offline", worker: workModeEnabled, checks,
+    participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
+      creditSummary.allocations.some(item => (item.buckets?.participation ?? 0) > 0),
+    returning: creditSummary.total > 0,
+    held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
+    lastRunError,
+    hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
+    campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
+    phase: latestRuntimeProgress?.phase,
+    progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
+    verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
+    waiting: pendingVerificationCount,
+  };
 
   return (
     <main className="node">
-      <TitleBar network={network} activity={activity} link={link} />
-      <Readout state={{
-        native, status: nodeStatus, offline: link === "offline", worker: workModeEnabled, checks,
-        participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
-          creditSummary.allocations.some(item => (item.buckets?.participation ?? 0) > 0),
-        returning: creditSummary.total > 0,
-        held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
-        lastRunError,
-        hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
-        campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
-        phase: latestRuntimeProgress?.phase,
-        progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
-        verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
-        waiting: pendingVerificationCount,
-      }} credits={networkSummary ? creditSummary.total : null} details={reviewing ? <>
+      <TitleBar network={network} activity={activity} link={link}
+        balance={readoutFor(readout).percent == null ? null : <Balance credits={credits} today={earnedToday} small />} />
+      <Readout state={readout} credits={credits} creditsToday={earnedToday} details={reviewing ? <>
         <Item name="Phase">{latestRuntimeProgress?.phase}</Item>
         {active && campaignDetails}
       </> : <>
@@ -1534,7 +1551,8 @@ function AppContent() {
 
       <WorkerControls native={native} online={nodeStatus === "online"} enabled={workModeEnabled}
         finishing={runtimeActive && !workModeEnabled} provider={runtimeProvider} listing={runtimeStatus}
-        model={runtimeModel}
+        model={runtimeModel} missing={missingModel}
+        onConfirm={() => confirmModel(runtimeProvider, runtimeModel)}
         onModel={model => {
           chooseModel(runtimeProvider, model);
           setRuntimeModel(model);

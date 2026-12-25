@@ -14,3 +14,13 @@ export const CREDIT_RATE = `1 credit = ${dollars.format(1 / CREDITS_PER_DOLLAR)}
 export function formatBalance(credits: number) {
   return dollars.format(credits / CREDITS_PER_DOLLAR);
 }
+
+// The amount as the screen draws it: "$" small, "1.45" large, "612" smaller again. The width, in
+// units of the large size, lets a longer amount shrink to fit.
+export function balanceParts(credits: number) {
+  const text = formatBalance(credits).slice(1);
+  const whole = text.slice(0, -3);
+  const digits = whole.replace(/\D/g, "").length;
+  const width = 1.15 + digits * 0.6 + (whole.length - digits) * 0.27;
+  return { whole, tail: text.slice(-3), width: Math.max(3.22, width) };
+}

@@ -8,10 +8,13 @@ interface Props {
   enabled: boolean;
   finishing: boolean;
   model: string;
+  // The model chosen earlier, while the provider does not offer it and another one stands in.
+  missing: string;
   provider: string;
   listing: LocalModelList | null;
   onProvider: (provider: string) => void;
   onModel: (model: string) => void;
+  onConfirm: () => void;
   onCheck: () => Promise<unknown>;
   onStart: () => Promise<void>;
   onStop: () => void;
@@ -21,7 +24,7 @@ interface Props {
 // The controls use the metrics row while choosing a model. A model selection
 // alone never starts the worker.
 export function WorkerControls(props: Props) {
-  const { native, online, enabled, finishing, model, provider, listing, onModel } = props;
+  const { native, online, enabled, finishing, model, missing, provider, listing, onModel } = props;
   const [setup, setSetup] = useState(false);
   const [configured, setConfigured] = useState(enabled || finishing);
   const [checking, setChecking] = useState(false);
@@ -62,7 +65,7 @@ export function WorkerControls(props: Props) {
   async function handleAction() {
     if (setup) {
       if (!ready) return check();
-      if (enabled) onModel(model);
+      if (enabled) props.onConfirm();
       else await props.onStart();
       setConfigured(true);
       close();
@@ -116,6 +119,8 @@ export function WorkerControls(props: Props) {
                       value={name}
                       checked={model === name}
                       onChange={() => onModel(name)}
+                      // Also when it is already selected: that turns a stand-in into the choice.
+                      onClick={() => onModel(name)}
                     />
                     <span className="stack">
                       <strong>{name}</strong>
@@ -159,7 +164,9 @@ export function WorkerControls(props: Props) {
             <ShieldCheck size={24} />
             <span className="stack">
               <strong>{enabled ? "Changes apply to the next review" : "Reviews run on this computer"}</strong>
-              <small>Use a spare computer or an isolated virtual machine.</small>
+              <small title={missing}>
+                {missing ? `${missing} is not available now.` : "Use a spare computer or an isolated virtual machine."}
+              </small>
             </span>
           </div>
         ) : first ? (
@@ -183,7 +190,9 @@ export function WorkerControls(props: Props) {
             <Cpu size={25} />
             <span className="stack">
               <strong>{ready ? model : "Choose a local model"}</strong>
-              <small>{providerName}</small>
+              <small title={missing}>
+                {ready && missing ? `Standing in for ${missing}` : providerName}
+              </small>
             </span>
             <ChevronDown size={16} />
           </button>

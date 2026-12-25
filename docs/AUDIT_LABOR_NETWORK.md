@@ -72,8 +72,9 @@ local model work and autonomous campaign seeding until Stop worker is pressed:
 - **Auto Worker** claims one open remote work unit, runs the selected local
   model, enforces the configured runtime limit, signs the contribution, and
   submits the receipt to the requester.
-- **Auto Verifier** accepts pending signed Cognition Proofs only for campaigns
-  this node requested and only when the worker is a different ATP identity, then
+- **Auto Verifier** checks pending signed Cognition Proofs from other ATP
+  identities, whichever node requested the campaign, and accepts those whose
+  signatures and receipts are valid. It does not run the review again. It then
   returns signed autonomous-finality verification and ATP Credit receipts to the
   contributing worker.
 - **Quest Seeder** watches Guardian Index v2 at
@@ -210,8 +211,8 @@ Confirmed findings can later receive bonus allocation or split logic through a
 settlement adapter, but v0.6.2 only records the placeholder. Since v0.17.13 the
 app shows verified credits as a balance at 1 credit = $0.00001. That is a display
 ratio, not a payout: credits can't be redeemed until a settlement adapter exists,
-and the final redeem ratio is subject to change. Any screen that shows the balance
-must say so.
+and the final redeem ratio is subject to change. The main screen carries the ratio
+note, and the panel behind the balance says that credits can't be redeemed yet.
 
 ## Final Report Bundle
 

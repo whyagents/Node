@@ -647,14 +647,8 @@ export CYPHES_RELAY_ADDR=/dns4/relay.example.com/tcp/4001/p2p/RELAY_PEER_ID
 npm run tauri dev
 ```
 
-For the manual fallback, share the circuit address shown by the node:
-
-```text
-/dns4/relay.example.com/tcp/4001/p2p/RELAY_PEER_ID/p2p-circuit/p2p/NODE_PEER_ID
-```
-
-Paste that address into **Connect to node** on the other client. The relay
-routes encrypted libp2p streams; it cannot forge receipt signatures or receipts.
+Nodes that use the same relay find each other through it. The relay routes
+encrypted libp2p streams; it cannot forge receipt signatures or receipts.
 
 Verify automatic discovery between two fresh identities:
 

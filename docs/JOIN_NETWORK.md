@@ -117,14 +117,16 @@ The script does not commit the manifest for you.
 
 1. Open WHY. Node on both computers. Each shows at least one peer. Open the
    connection status to see the peer's ID and your own.
-2. On the first computer, load a chat model in LM Studio or Ollama. Press
-   **Set up worker**, choose the model and press **Start worker**.
+2. On the first computer, load a chat model in LM Studio, with its local server
+   started, or in Ollama. Press **Set up worker**, choose the model and press
+   **Start worker**.
 3. The worker claims open work, or creates a review of a project from the
    Guardian Index, and runs it on your model. The screen shows its progress.
 4. When the review is done, the worker signs a contribution and sends it to the
    network.
-5. The second computer checks the signed contribution automatically and returns a
-   signed verification. It needs no model.
+5. The second computer, or any other connected node, checks the signed
+   contribution automatically and returns a signed verification. It needs no
+   model.
 6. **Verified credits** rises on the first computer. Select it to inspect the
    receipt.
 

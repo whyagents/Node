@@ -42,12 +42,14 @@ function Appearance() {
 }
 
 interface TitleBarProps {
+  balance: ReactNode;
   network: ReactNode;
   activity: ReactNode;
   link: "starting" | "online" | "offline";
 }
 
-export function TitleBar({ network, activity, link }: TitleBarProps) {
+// The logo and the controls sit on the main view itself. Their strip moves the window.
+export function TitleBar({ balance, network, activity, link }: TitleBarProps) {
   const nodeStatus = useCyphesStore((state) => state.nodeStatus);
   const isNativeApp = isTauriRuntime();
   const status = !isNativeApp ? "preview" : nodeStatus === "online" ? link : nodeStatus;
@@ -67,6 +69,7 @@ export function TitleBar({ network, activity, link }: TitleBarProps) {
         WHY<span>.</span>
       </span>
       <div className="tools">
+        {balance}
         <Info
           label={"Connection · " + label}
           className={"connection " + status}

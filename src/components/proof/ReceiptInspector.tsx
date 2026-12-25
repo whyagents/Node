@@ -281,7 +281,7 @@ export function ReceiptInspector({
                       <div><dt>Independent ID</dt><dd>{independentlySigned ? "Different key" : "Not established"}</dd></div>
                     </dl>
                     <p className="proof-caveat">
-                      Testnet finality confirms a distinct signing identity. It does not yet prove
+                      Finality confirms a distinct signing identity. It does not yet prove
                       bonded quorum or reproduced model computation.
                     </p>
                   </section>
@@ -297,7 +297,7 @@ export function ReceiptInspector({
                       <div><dt>Coverage</dt><dd>{selected.credit?.buckets?.coverage ?? 0}</dd></div>
                       <div><dt>Finding</dt><dd>{selected.credit?.buckets?.finding ?? 0}</dd></div>
                     </dl>
-                    <p className="proof-caveat">Receipt-derived testnet accounting—not a token, escrow, or payable balance.</p>
+                    <p className="proof-caveat">Counted from signed receipts. Credits can’t be redeemed yet.</p>
                   </section>
                 </div>
 

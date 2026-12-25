@@ -1,7 +1,8 @@
-import { type CSSProperties, memo, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { Info, Item } from "./layout/Details";
-import { CREDIT_RATE, formatBalance } from "@/lib/balance";
+import { Balance } from "./Balance";
+import { Info } from "./layout/Details";
+import { CREDIT_RATE } from "@/lib/balance";
 import type { CreditAllocation, NodeStatus } from "@/types";
 
 export interface ReadoutState {
@@ -34,6 +35,15 @@ export function checksToday(allocations: CreditAllocation[], now = new Date()) {
   return allocations.filter(
     (item) => (item.buckets?.verification ?? 0) > 0 && item.issuedAt && new Date(item.issuedAt).toDateString() === day,
   ).length;
+}
+
+// What those records added up to on the current local day.
+export function creditsToday(allocations: CreditAllocation[], now = new Date()) {
+  const day = now.toDateString();
+  return allocations.reduce(
+    (sum, item) => sum + (item.issuedAt && new Date(item.issuedAt).toDateString() === day ? item.total : 0),
+    0,
+  );
 }
 
 // The node can be running without reaching anyone. Relay links drop and return within
@@ -146,56 +156,6 @@ export function readoutFor(s: ReadoutState) {
   };
 }
 
-const Dial = memo(function Dial() {
-  return (
-    <svg className="dial" viewBox="-120 -120 240 240" fill="none" aria-hidden="true">
-      {Array.from({ length: 144 }, (_, i) => {
-        const major = i % 12 === 0,
-          mid = i % 3 === 0;
-        return (
-          <path
-            key={i}
-            transform={`rotate(${i * 2.5})`}
-            d={`M0 -112V-${major ? 91 : mid ? 98 : 103}`}
-            stroke={major ? "var(--instrument)" : mid ? "var(--mid)" : "var(--tick)"}
-            strokeWidth={major ? 1.75 : 1}
-          />
-        );
-      })}
-      <circle r="84" stroke="var(--line)" strokeWidth=".9" />
-    </svg>
-  );
-});
-
-// Verified credits in dollars. A dash until the ledger is read, so nobody sees a false zero.
-function Balance({ credits }: { credits: number | null }) {
-  const amount = credits === null ? "—" : formatBalance(credits);
-  return (
-    <Info
-      className="balance"
-      label="Balance"
-      trigger={
-        <>
-          <Dial />
-          <span className="worth" style={{ "--chars": Math.max(8, amount.length) } as CSSProperties}>
-            <span className="field">
-              Balance <ChevronRight size={14} />
-            </span>
-            <span className="amount">
-              {amount}
-              {credits !== null && <sup>*</sup>}
-            </span>
-          </span>
-        </>
-      }
-    >
-      <Item name="Verified credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
-      <Item name="Rate">{CREDIT_RATE}</Item>
-      <p>Credits can’t be redeemed yet. Final redeem ratio subject to change.</p>
-    </Info>
-  );
-}
-
 const Scale = memo(function Scale({ value, label }: { value: number; label: string }) {
   return (
     <div
@@ -220,7 +180,17 @@ const Scale = memo(function Scale({ value, label }: { value: number; label: stri
   );
 });
 
-export function Readout({ state, credits, details }: { state: ReadoutState; credits: number | null; details: ReactNode }) {
+interface ReadoutProps {
+  state: ReadoutState;
+  credits: number | null;
+  creditsToday: number;
+  details: ReactNode;
+}
+
+// Headlines longer than this need the room that a full-size balance takes.
+const LONG_TITLE = 18;
+
+export function Readout({ state, credits, creditsToday, details }: ReadoutProps) {
   const { phase, title, text, percent, progressLabel } = readoutFor(state);
   const progress = percent == null ? null : Math.max(0, Math.min(100, Math.round(percent)));
   return (
@@ -256,7 +226,7 @@ export function Readout({ state, credits, details }: { state: ReadoutState; cred
           )}
         </div>
         {progress === null ? (
-          <Balance credits={credits} />
+          <Balance credits={credits} today={creditsToday} tight={title.length > LONG_TITLE} />
         ) : (
           <div className="percentage" aria-hidden="true">
             {progress}
@@ -265,7 +235,7 @@ export function Readout({ state, credits, details }: { state: ReadoutState; cred
         )}
       </div>
       {progress !== null && <Scale value={progress} label={progressLabel!} />}
-      {progress === null && credits !== null && (
+      {credits !== null && (
         <small className="fine-print">*{CREDIT_RATE}. Final redeem ratio subject to change.</small>
       )}
     </section>

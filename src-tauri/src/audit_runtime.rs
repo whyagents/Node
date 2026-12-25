@@ -12,6 +12,7 @@ use crate::{
     },
     audit_profile::RepositoryTarget,
     github,
+    model_kinds::{self, CanChat},
 };
 
 const AUDIT_SKILL_TEXT: &str = include_str!("../../protocol/skills/cyphes-audit-skill.v0.6.md");
@@ -105,6 +106,9 @@ pub struct LocalModelList {
     pub provider_label: String,
     pub connected: bool,
     pub models: Vec<String>,
+    /// What the server says about each model. Models it says nothing about are missing.
+    #[serde(default)]
+    pub can_chat: CanChat,
     pub message: String,
 }
 
@@ -201,6 +205,8 @@ struct OllamaTagsResponse {
 #[derive(Debug, Deserialize)]
 struct OllamaModel {
     name: String,
+    #[serde(default)]
+    digest: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -257,6 +263,7 @@ pub fn local_model_providers() -> Vec<LocalModelList> {
             provider_label: "LM Studio".to_string(),
             connected: false,
             models: Vec::new(),
+            can_chat: CanChat::new(),
             message: "Start LM Studio's local server to load models.".to_string(),
         },
         LocalModelList {
@@ -264,6 +271,7 @@ pub fn local_model_providers() -> Vec<LocalModelList> {
             provider_label: "Ollama".to_string(),
             connected: false,
             models: Vec::new(),
+            can_chat: CanChat::new(),
             message: "Start Ollama and pull a local model to load models.".to_string(),
         },
     ]
@@ -279,7 +287,7 @@ pub async fn list_local_models(provider: &str) -> LocalModelList {
     };
 
     match result {
-        Ok(mut models) => {
+        Ok((mut models, can_chat)) => {
             models.sort();
             LocalModelList {
                 provider: provider.to_string(),
@@ -291,6 +299,7 @@ pub async fn list_local_models(provider: &str) -> LocalModelList {
                     format!("{} local model(s) available.", models.len())
                 },
                 models,
+                can_chat,
             }
         }
         Err(error) => LocalModelList {
@@ -298,6 +307,7 @@ pub async fn list_local_models(provider: &str) -> LocalModelList {
             provider_label: label.to_string(),
             connected: false,
             models: Vec::new(),
+            can_chat: CanChat::new(),
             message: error,
         },
     }
@@ -590,8 +600,9 @@ fn emit_progress(
     );
 }
 
-async fn list_openai_compatible_models(endpoint: &str) -> Result<Vec<String>, String> {
-    let response = client()?
+async fn list_openai_compatible_models(endpoint: &str) -> Result<(Vec<String>, CanChat), String> {
+    let client = client()?;
+    let response = client
         .get(format!("{endpoint}/models"))
         .send()
         .await
@@ -606,11 +617,13 @@ async fn list_openai_compatible_models(endpoint: &str) -> Result<Vec<String>, St
         .json::<OpenAiModelsResponse>()
         .await
         .map_err(|error| format!("LM Studio model list was not OpenAI-compatible JSON. {error}"))?;
-    Ok(body.data.into_iter().map(|model| model.id).collect())
+    let models = body.data.into_iter().map(|model| model.id).collect();
+    Ok((models, model_kinds::lmstudio(&client, endpoint).await))
 }
 
-async fn list_ollama_models(endpoint: &str) -> Result<Vec<String>, String> {
-    let response = client()?
+async fn list_ollama_models(endpoint: &str) -> Result<(Vec<String>, CanChat), String> {
+    let client = client()?;
+    let response = client
         .get(format!("{endpoint}/api/tags"))
         .send()
         .await
@@ -622,7 +635,13 @@ async fn list_ollama_models(endpoint: &str) -> Result<Vec<String>, String> {
         .json::<OllamaTagsResponse>()
         .await
         .map_err(|error| format!("Ollama tags response was not valid JSON. {error}"))?;
-    Ok(body.models.into_iter().map(|model| model.name).collect())
+    let models: Vec<_> = body
+        .models
+        .into_iter()
+        .map(|model| (model.name, model.digest))
+        .collect();
+    let can_chat = model_kinds::ollama(&client, endpoint, &models).await;
+    Ok((models.into_iter().map(|model| model.0).collect(), can_chat))
 }
 
 async fn run_openai_compatible_chat(
