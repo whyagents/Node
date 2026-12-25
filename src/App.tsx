@@ -33,6 +33,7 @@ import {
   writeGenesisAutoModeSettings,
 } from "@/lib/genesisAutoMode";
 import { pickModel, readModelChoice, saveModelChoice } from "@/lib/localModels";
+import { settledWorkUnitIds } from "@/lib/receipts";
 import { isTauriRuntime } from "@/lib/utils";
 import {
   attemptWorkUnit,
@@ -417,6 +418,7 @@ function AppContent() {
   // For the receipt inspector, read together with their credits. Null until the first read.
   const [receiptSnapshots, setReceiptSnapshots] = useState<Record<string, CampaignReportSnapshot> | null>(null);
   const [receiptInspectorMode, setReceiptInspectorMode] = useState<ReceiptInspectorMode | null>(null);
+  const receiptInspectorOpen = receiptInspectorMode !== null;
 
   const runtimeProviderLabel = runtimeProvider === "ollama" ? "Ollama" : "LM Studio";
   const runtimeActive = Boolean(
@@ -457,20 +459,14 @@ function AppContent() {
       // contribution. Our own unverified contribution for such a unit is
       // superseded and can never get an independent verification, so it must
       // not count as backpressure or the node pauses forever after forking off
-      // and rejoining. Mirrors is_reviewed_terminal_work_unit_status in store.rs.
-      const settledWorkUnitIds = new Set(
-        snapshot.workUnits
-          .filter((unit) =>
-            ["accepted", "rejected", "challenged", "revision_requested"].includes(unit.status),
-          )
-          .map((unit) => unit.workUnitId),
-      );
+      // and rejoining.
+      const settled = settledWorkUnitIds(snapshot);
       const totalContributions = snapshot.contributions.length;
       const verifiedContributions = snapshot.contributions.filter((item) => verified.has(item.contributionId)).length;
       const pendingContributions = snapshot.contributions.filter(
         (item) =>
           !verified.has(item.contributionId) &&
-          !settledWorkUnitIds.has(item.workUnitId),
+          !settled.has(item.workUnitId),
       );
       const independentlyVerifiablePendingContributions = pendingContributions.filter(
         (item) => item.workerAgentId !== agentId,
@@ -846,34 +842,26 @@ function AppContent() {
   }, [autoCounters]);
 
   useEffect(() => {
-    if (!isTauriRuntime() || !receiptInspectorMode || campaigns.length === 0) return;
+    if (!isTauriRuntime() || !receiptInspectorOpen || campaigns.length === 0) return;
     let disposed = false;
     async function refreshInspectorSnapshots() {
       const summaryByCampaign = new Map(
         networkSummary?.campaigns.map((summary) => [summary.campaignId, summary]) || [],
       );
-      const candidates = campaigns
+      const recent = campaigns
         .map((campaign) => ({
           campaign,
           summary: summaryByCampaign.get(campaign.campaignId),
         }))
         .filter(({ summary }) => !summary || summary.totalContributions > 0)
         .sort((a, b) => {
-          // Every tab lists receipts from the same campaigns, those still waiting for a check first.
-          if (receiptInspectorMode !== "verified") {
-            const waiting = ({ summary }: typeof a) =>
-              Number(
-                (receiptInspectorMode === "pending"
-                  ? summary?.pendingContributions
-                  : summary?.parserFallbackPendingContributions) || 0,
-              ) > 0;
-            if (waiting(a) !== waiting(b)) return waiting(a) ? -1 : 1;
-          }
           const latestA = a.summary?.latestActivityAt || Date.parse(a.campaign.updatedAt) || 0;
           const latestB = b.summary?.latestActivityAt || Date.parse(b.campaign.updatedAt) || 0;
           return latestB - latestA;
-        })
-        .slice(0, 14);
+        });
+      const waiting = recent.filter(({ summary }) => (summary?.pendingContributions ?? 0) > 0);
+      // The same for every tab, so that the counts stay the same when someone switches.
+      const candidates = [...new Set([...recent.slice(0, 14), ...waiting.slice(0, 14)])];
       const reports = await Promise.all(
         candidates.map(({ campaign }) => p2p.getCampaignReport(campaign.campaignId).catch(() => null)),
       );
@@ -892,7 +880,7 @@ function AppContent() {
     return () => {
       disposed = true;
     };
-  }, [campaigns, networkSummary?.ledgerHead, receiptInspectorMode]);
+  }, [campaigns, networkSummary?.ledgerHead, receiptInspectorOpen]);
 
   useEffect(() => {
     if (!notice) return;

@@ -8,6 +8,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import { listedReceipts } from "@/lib/receipts";
 import type {
   AuditWorkUnit,
   CampaignReportSnapshot,
@@ -80,7 +81,7 @@ function buildReceiptRecords(
       snapshot.workUnits.map((workUnit) => [workUnit.workUnitId, workUnit]),
     );
 
-    return [...snapshot.contributions].reverse().map((contribution): ReceiptRecord => {
+    return listedReceipts(snapshot).reverse().map((contribution): ReceiptRecord => {
       const verification = verificationByContribution.get(contribution.contributionId);
       return {
         campaign,
