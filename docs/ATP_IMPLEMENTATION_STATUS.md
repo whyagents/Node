@@ -24,7 +24,7 @@ v0.17.0 runs mainnet as a non-mandatory settlement-liveness upgrade over the
 the genesis ledger identifier and carrying forward the
 stable Autonomous Guardian Loop:
 verifier duty runs by default, while Auto Worker and Quest Seeder stay off until
-the operator presses Contribute, then persist until Stop worker is pressed. Guardian Index v2
+the operator presses Start worker, then persist until Stop worker is pressed. Guardian Index v2
 provides 165 structured public coverage targets; CYPHES watches target commits,
 avoids duplicate unchanged target/path/commit campaigns, auto-claims remote
 work when work mode is enabled and a local model is selected, returns signed

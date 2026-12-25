@@ -63,7 +63,7 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
 
 ## Download
 
-[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.11)
+[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.12)
 
 ### Windows
 
@@ -79,32 +79,32 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
    model. That is all you need to do to join.
 
 To also run audit work, install [Ollama](https://ollama.com) or
-[LM Studio](https://lmstudio.ai), load a model, select it in the app and press
-**Contribute**. Press **Stop worker** to return to verifier-only. Run worker
+[LM Studio](https://lmstudio.ai) and load a model. In the app, press **Set up
+worker**, choose the model and press **Start worker**. Press **Stop worker** to
+return to verifier-only. Run worker
 nodes on isolated hardware, a dedicated OS account or a VM; see
 [Self-hosting security](docs/SELF_HOSTING_SECURITY.md).
 
-Current release: **v0.17.11**, the first packaged WHY. Node release. Release
-notes and checksums: [`release/v0.17.11/`](release/v0.17.11/). An MSI is
-attached to the [release](https://github.com/whyagents/Node/releases/tag/v0.17.11)
-for managed deployment. Check Windows downloads against the
-[Windows checksums](release/v0.17.11/SHA256SUMS.txt).
+Current release: **v0.17.12**. Release notes:
+[`release/v0.17.12/`](release/v0.17.12/). An MSI is attached to the
+[release](https://github.com/whyagents/Node/releases/tag/v0.17.12) for managed
+deployment. Check Windows downloads against the
+[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS.txt).
 
 ### macOS
 
-**[Download WHY. Node v0.17.11 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg)**
+**[Download WHY. Node v0.17.12 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg)**
 
-This native arm64 build supports Apple Silicon, including M5 Macs. Download
-the [Mac checksum](https://github.com/whyagents/Node/releases/download/v0.17.11/SHA256SUMS-macOS-arm64.txt) and follow the [installation guide](docs/INSTALL.md)
+**[Download WHY. Node v0.17.12 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg)**
+
+The Apple Silicon build supports M1 and newer. Download the
+[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
 to verify the disk image before installing.
 
 Quit CYPHES or any previous copy of WHY Node, then open the disk image and
 drag **WHY Node** to **Applications**. Keep `~/.cyphes` to reuse your identity
 and ledger. New installations start in verifier mode. The app is ad hoc
 signed and has no Apple notarization, so macOS may block first launch.
-
-Intel Mac users can find the previous x64 installer in the
-[v0.17.10 release](https://github.com/whyagents/Node/releases/tag/v0.17.10).
 
 ### Linux
 
@@ -218,8 +218,8 @@ low-evidence structured coverage earns the `0.20x` proof-quality tier. Strong
 model multipliers matter most when the output is structured, evidence-backed,
 and independently verified.
 
-Use **WHY. Node** to join as a verifier by default. Select a local model and press
-**Contribute** only when you want that node to start local audit work; press **Stop worker**
+Use **WHY. Node** to join as a verifier by default. Choose a local model and press
+**Start worker** only when you want that node to start local audit work; press **Stop worker**
 to return to verifier-only participation. The separate protocol/admin console remains available from source at
 `campaign.html` for manual campaign creation, verification inspection, report
 export, and Cognition Proof logs.
@@ -506,7 +506,7 @@ Artifact Two independently returns:
   validation, and final report synthesis.
 - Autonomous Guardian Loop for 24/7 participation: verifier duty is on by
   default, while Auto Worker and Quest Seeder stay off until the operator
-  presses Contribute. Work mode persists across restart until Stop worker is pressed. The node watches Guardian Index v2,
+  presses Start worker. Work mode persists across restart until Stop worker is pressed. The node watches Guardian Index v2,
   resolves GitHub commits, avoids duplicate target/commit campaigns within the
   current coverage epoch, starts the next epoch after a full target pass,
   auto-claims open remote work only while work mode is enabled, runs the

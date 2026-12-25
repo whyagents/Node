@@ -3,7 +3,7 @@
 Status: v0.16.1 Final Testnet
 
 The v0.16.1 main CYPHES app joins as a verifier by default. Users can select a
-local LM Studio or Ollama model and press Contribute when they want the node to
+local LM Studio or Ollama model and press Start worker when they want the node to
 create or execute local audit work. Pressing Stop worker returns the node to
 verifier-only participation while peer sync and receipt settlement continue.
 
@@ -12,9 +12,9 @@ verifier-only participation while peer sync and receipt settlement continue.
 ```text
 Guardian Index v2
 -> resolve GitHub target to pinned commit
--> Contribute mode creates work only if target/path/commit is not already active
--> discovered worker auto-claims open work while Contribute mode is enabled
--> local model runs bounded audit skill while Contribute mode is enabled
+-> Worker mode creates work only if target/path/commit is not already active
+-> discovered worker auto-claims open work while worker mode is enabled
+-> local model runs bounded audit skill while worker mode is enabled
 -> worker signs contribution receipt
 -> requester or verifier accepts independent worker contributions
 -> signed verification/credit receipt returns to worker
