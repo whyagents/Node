@@ -20,6 +20,7 @@ import type {
 export type ReceiptInspectorMode = "verified" | "pending" | "penalized";
 
 interface ReceiptInspectorProps {
+  summary: string;
   campaigns: ProtocolAuditCampaign[];
   mode: ReceiptInspectorMode;
   onClose: () => void;
@@ -109,6 +110,7 @@ export function ReceiptInspector({
   onClose,
   onModeChange,
   snapshots,
+  summary,
 }: ReceiptInspectorProps) {
   const records = useMemo(
     () => buildReceiptRecords(campaigns, snapshots),
@@ -156,12 +158,8 @@ export function ReceiptInspector({
     >
       <header className="receipt-inspector-header">
         <div>
-          <span className="receipt-inspector-kicker">Proof pipeline / testnet receipts</span>
           <h2 id="receipt-inspector-title">Receipt Inspector</h2>
-          <p>
-            Trace a local-model contribution from pinned work through signed evidence,
-            identity-level finality, and ATP accounting.
-          </p>
+          <p>{summary}</p>
         </div>
         <button aria-label="Close receipt inspector" className="inspector-close" onClick={onClose} type="button">
           <X aria-hidden="true" size={17} />

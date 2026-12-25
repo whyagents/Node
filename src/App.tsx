@@ -1,6 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
 import {
-  type CSSProperties,
   type Dispatch,
   type SetStateAction,
   useEffect,
@@ -8,17 +7,10 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Activity,
-  Clock3,
-  Cpu,
-  Gauge,
-  Play,
-  ShieldCheck,
-  Square,
-  Target,
-  Trophy,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { Details, Info, Item } from "@/components/layout/Details";
+import { Readout } from "@/components/Readout";
+import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
 import {
   ReceiptInspector,
@@ -268,12 +260,6 @@ function cockpitEventTone(phase: string): CockpitEvent["tone"] {
   return "info";
 }
 
-function formatClock(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 function percentComplete(done: number, total: number) {
   if (total <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
@@ -400,6 +386,7 @@ function AppContent() {
     return isWorkUnitBlocked(workUnitFailures(), workUnitKey(campaignId, workUnitId), Date.now());
   }
 
+  const discoveryRequest = useRef(0);
   const autoProviderFallbackRef = useRef(true);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
@@ -525,7 +512,6 @@ function AppContent() {
   const pendingVerificationCount = networkProgress.independentlyVerifiablePendingContributions;
   const selfPendingVerificationCount = networkProgress.selfPendingContributions;
   const visibleProgress = runtimeActive || runtimeRecentlyFinished ? currentProgress : networkProgress.settlementPercent;
-  const progressIsActive = runtimeActive || networkProgress.pendingContributions > 0;
   const epochCompletedTargets = guardianTargets.length > 0
     ? normalizedAutoCounters.targetCursor % guardianTargets.length
     : 0;
@@ -613,6 +599,8 @@ function AppContent() {
   }
 
   async function refreshRuntimeModels(provider = runtimeProvider, allowProviderFallback = false) {
+    // A response for the previous provider must not replace the selected model.
+    const request = ++discoveryRequest.current;
     let selectedProvider = provider;
     let listing = await p2p.listLocalModelModels(provider);
     if (allowProviderFallback && listing.models.length === 0) {
@@ -621,10 +609,11 @@ function AppContent() {
         if (fallbackListing.models.length === 0) continue;
         selectedProvider = fallbackProvider;
         listing = fallbackListing;
-        setRuntimeProvider(fallbackProvider);
         break;
       }
     }
+    if (request !== discoveryRequest.current) return listing;
+    if (selectedProvider !== provider) setRuntimeProvider(selectedProvider);
     setRuntimeStatus(listing);
     setRuntimeModels(listing.models);
     setRuntimeModel((current) => {
@@ -750,9 +739,11 @@ function AppContent() {
     if (!isTauriRuntime()) return;
     const allowFallback = autoProviderFallbackRef.current && !runtimeModel;
     autoProviderFallbackRef.current = false;
-    void refreshRuntimeModels(runtimeProvider, allowFallback);
+    const discover = (fallback = false) => refreshRuntimeModels(runtimeProvider, fallback)
+      .catch(() => setNotice("Could not check local models. Check the local server and try again."));
+    void discover(allowFallback);
     const timer = window.setInterval(() => {
-      void refreshRuntimeModels(runtimeProvider);
+      void discover();
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [runtimeProvider]);
@@ -1424,339 +1415,130 @@ function AppContent() {
     return snapshot;
   }
 
+  const native = isTauriRuntime();
+  const reviewing = runtimeActive || (runtimeRecentlyFinished && workModeEnabled);
+  const active = liveCampaign?.campaignId === latestRuntimeProgress?.campaignId ? liveCampaign : null;
+  const network = (
+    <>
+      <Item name="Peers">{activeLinkCount}</Item>
+      <Item name="Relay">{relayStatusLabel}</Item>
+      {networkInfo && <Item name="Peer ID">{networkInfo.peer_id}</Item>}
+      <Item name="Node version">{APP_VERSION}</Item>
+      <Item name="Protocol">{networkInfo?.protocol || "ATP envelope v0.3"}</Item>
+      <p>{nodeError || (native ? "Ed25519 identity proof · SQLite event chain · Relay and direct libp2p" : "Read-only preview. Signing and networking require the desktop app.")}</p>
+    </>
+  );
+  const campaignDetails = liveCampaign && (
+    <>
+      <Item name="Repository">{liveCampaign.repository.fullName}</Item>
+      <Item name="Revision">{shortCommit(liveCampaign.repository.commitSha)}</Item>
+      <Item name="Scope">{campaignFocus(liveCampaign)}</Item>
+      {liveTarget && <Item name="Chains">{liveTarget.chains.slice(0, 4).join(" / ")}</Item>}
+      {liveTarget && <p>{compactAuditBrief(liveTarget.auditBrief)}</p>}
+    </>
+  );
+  const activity = (
+    <>
+      {cockpitEvents.map(event => (
+        <div className={"event " + event.tone} key={event.id}>
+          <time>{new Date(event.at).toLocaleTimeString()}</time>
+          <span>{event.label}</span>
+        </div>
+      ))}
+      <details>
+        <summary>Network and project details</summary>
+        <Item name="Guardian index">{guardianTargets.length} targets</Item>
+        <Item name={guardianEpochLabel}>{epochCompletedTargets} covered · {epochCompletionPercent}%</Item>
+        <Item name="Next watch">{nextWatchTarget?.protocolName || "Loading"}</Item>
+        <Item name="Path">{nextWatchTarget?.contractPaths[0] || "Repository root"}</Item>
+        <Item name="Last observed">{watchObservation?.lastObservedCommit ? shortCommit(watchObservation.lastObservedCommit) : "None"}</Item>
+        {watchObservation?.lastObservedAt && <Item name="Observed at">{new Date(watchObservation.lastObservedAt).toLocaleString()}</Item>}
+        {campaignDetails}
+      </details>
+    </>
+  );
+  const pause = githubAccessStatus?.paused ? githubPauseEventLabel(githubAccessStatus) : null;
+  const checks = normalizedAutoCounters.verifications;
+  const closeInspector = () => setReceiptInspectorMode(null);
+
   return (
-    <div className="app-shell">
-      <TitleBar />
+    <main className="node">
+      <TitleBar network={network} activity={activity} />
+      <Readout state={{
+        native, status: nodeStatus, worker: workModeEnabled, checks,
+        participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 || creditSummary.total > 0,
+        hasModel: !!runtimeModel, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
+        campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
+        phase: latestRuntimeProgress?.phase,
+        progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
+        verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
+        waiting: networkProgress.pendingContributions,
+      }} details={reviewing ? <>
+        <Item name="Phase">{latestRuntimeProgress?.phase}</Item>
+        {active && campaignDetails}
+      </> : <>
+        <p>This computer checks signed receipts from other contributors, even when your worker is off.</p>
+        <Item name="Ready to check">{pendingVerificationCount}</Item>
+        <Item name="Waiting for another verifier">{selfPendingVerificationCount}</Item>
+      </>}/>
 
-      <main>
-        <h1 className="sr-only">WHY. Node receipt verification</h1>
-        <section className="panel intelligence-panel">
-          {liveCampaign ? (
-            <article className="intelligence-card">
-              <div className="intelligence-topline">
-                <span>{liveCampaign.status}</span>
-                <code>{liveCampaign.repository.fullName}</code>
-              </div>
-              <div className="intelligence-main">
-                <div>
-                  <h2>{liveCampaign.protocolName}</h2>
-                  <p className="audit-brief">{compactAuditBrief(liveTarget?.auditBrief)}</p>
-                </div>
-                <div className="runtime-radar">
-                  <label>
-                    <span>Provider</span>
-                    <select
-                      onChange={(event) => setRuntimeProvider(event.currentTarget.value)}
-                      value={runtimeProvider}
-                    >
-                      <option value="lmstudio">LM Studio</option>
-                      <option value="ollama">Ollama</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span>Model</span>
-                    <select
-                      disabled={runtimeModels.length === 0}
-                      onChange={(event) => setRuntimeModel(event.currentTarget.value)}
-                      value={runtimeModel}
-                    >
-                      {runtimeModels.length === 0 ? (
-                        <option value="">No model</option>
-                      ) : (
-                        runtimeModels.map((model) => (
-                          <option key={model} value={model}>{model}</option>
-                        ))
-                      )}
-                    </select>
-                  </label>
-                  {runtimeStatus ? (
-                    <p
-                      className={`runtime-readiness${runtimeStatus.connected ? " is-ready" : " is-unavailable"}`}
-                      title={runtimeStatus.message}
-                    >
-                      {runtimeStatus.connected
-                        ? `${runtimeStatus.providerLabel} ready · ${runtimeStatus.models.length} model${runtimeStatus.models.length === 1 ? "" : "s"}`
-                        : runtimeStatus.message}
-                    </p>
-                  ) : null}
-                  <button
-                    aria-label={workModeEnabled ? "Worker mode running" : "Run worker mode"}
-                    className="runtime-run-button"
-                    disabled={workModeEnabled || runtimeActive}
-                    onClick={() => {
-                      void enableWorkMode();
-                    }}
-                    type="button"
-                  >
-                    <Play size={14} aria-hidden="true" />
-                    <span>{workModeEnabled ? "Running" : "Contribute"}</span>
-                  </button>
-                  <button
-                    aria-label="Stop worker mode"
-                    className="runtime-run-button runtime-stop-button"
-                    disabled={!workModeEnabled && !runtimeActive}
-                    onClick={stopWorkMode}
-                    type="button"
-                  >
-                    <Square size={13} aria-hidden="true" />
-                    <span>Stop worker</span>
-                  </button>
-                </div>
-              </div>
-              <div className="campaign-target">
-                <span>{campaignFocus(liveCampaign)}</span>
-                <code>{shortCommit(liveCampaign.repository.commitSha)}</code>
-                {liveTarget ? <span>{liveTarget.chains.slice(0, 4).join(" / ")}</span> : null}
-              </div>
-              <div className="intelligence-grid telemetry-grid">
-                <div>
-                  <Gauge size={16} />
-                  <small>Tokens/sec</small>
-                  <strong>{currentTokensPerSecond.toFixed(1)}</strong>
-                  <span>{runtimeActive ? "streaming local model" : measuredTokensPerSecond ? "last streamed run" : "waiting for model"}</span>
-                </div>
-                <button
-                  aria-controls="receipt-inspector"
-                  aria-expanded={receiptInspectorMode === "verified"}
-                  className="telemetry-action"
-                  onClick={() => setReceiptInspectorMode((current) => current === "verified" ? null : "verified")}
-                  type="button"
-                >
-                  <Trophy size={16} />
-                  <small>Verified ATP</small>
-                  <strong>{creditSummary.total}</strong>
-                  <span>{provisionalCreditTotal > 0 ? `${provisionalCreditTotal} provisional` : "independent receipts"}</span>
-                  <em>Inspect receipts</em>
-                </button>
-                <button
-                  aria-controls="receipt-inspector"
-                  aria-expanded={receiptInspectorMode === "pending"}
-                  className="telemetry-action"
-                  onClick={() => setReceiptInspectorMode((current) => current === "pending" ? null : "pending")}
-                  type="button"
-                >
-                  <Clock3 size={16} />
-                  <small>Pending</small>
-                  <strong className={networkProgress.pendingPenaltyCredits > 0 ? "pending-credit has-penalty" : "pending-credit"}>
-                    <span>+{formatCreditAmount(networkProgress.pendingGrossCredits + pendingReceiptMeter)}</span>
-                    {networkProgress.pendingPenaltyCredits > 0 ? (
-                      <em>-{formatCreditAmount(networkProgress.pendingPenaltyCredits)}</em>
-                    ) : null}
-                  </strong>
-                  <span>
-                    {networkProgress.pendingPenaltyCredits > 0
-                      ? `${formatCreditAmount(projectedPendingCredits)} expected after parser penalty`
-                      : runtimeActive
-                        ? `${currentProgress}% active`
-                        : "awaiting receipts"}
-                  </span>
-                  <em>Inspect queue</em>
-                </button>
-                <div>
-                  <Activity size={16} />
-                  <small>Active links</small>
-                  <strong>{activeLinkCount}</strong>
-                  <span>{relayStatusLabel}</span>
-                </div>
-              </div>
-              <div
-                aria-label={runtimeActive || runtimeRecentlyFinished ? "Audit skill progress" : "Network activity progress"}
-                aria-valuemax={100}
-                aria-valuemin={0}
-                aria-valuenow={visibleProgress}
-                className="terminal-progress intelligence-progress"
-                role="progressbar"
-              >
-                <span className={progressIsActive ? "is-active" : undefined} style={{ width: `${visibleProgress}%` } as CSSProperties} />
-              </div>
-              <div
-                aria-label="Live runtime event stream"
-                aria-live="polite"
-                aria-relevant="additions text"
-                className="cockpit-events intelligence-events"
-              >
-                {githubAccessStatus?.paused ? (
-                  <div className="cockpit-event danger pinned" key="github-paused">
-                    <time>HOLD</time>
-                    <span>{githubPauseEventLabel(githubAccessStatus)}</span>
-                  </div>
-                ) : null}
-                {cockpitEvents.map((event) => (
-                  <div className={`cockpit-event ${event.tone || "info"}`} key={event.id}>
-                    <time>{formatClock(telemetryTick - event.at)}</time>
-                    <span>{event.label}</span>
-                  </div>
-                ))}
-              </div>
-              {latestRuntimeProgress?.campaignId === liveCampaign.campaignId ? (
-                <div className="campaign-progress">
-                  <div>
-                    <span>{latestRuntimeProgress.phase}</span>
-                    <strong>{latestRuntimeProgress.progress}%</strong>
-                  </div>
-                  <div
-                    aria-label="Campaign progress"
-                    aria-valuemax={100}
-                    aria-valuemin={0}
-                    aria-valuenow={latestRuntimeProgress.progress}
-                    className="progress-track"
-                    role="progressbar"
-                  >
-                    <span style={{ width: `${latestRuntimeProgress.progress}%` }} />
-                  </div>
-                  <small>{latestRuntimeProgress.tokensPerSecond ? `${latestRuntimeProgress.tokensPerSecond.toFixed(1)} tokens/sec` : "waiting for generation"}</small>
-                </div>
-              ) : null}
-            </article>
-          ) : (
-            <div className="empty-state compact">
-              <ShieldCheck size={24} />
-              <strong>{workModeEnabled ? "Guardian loop warming up" : "Verifier mode active"}</strong>
-              <span>
-                {workModeEnabled
-                  ? "The worker is checking the next indexed repository for a commit that needs coverage."
-                  : "Your node can check signed receipts from other agents. Select a model and choose Contribute to produce receipts for repository audit work."}
-              </span>
-              <button
-                aria-controls="receipt-inspector"
-                aria-expanded={receiptInspectorMode === "pending"}
-                className="proof-explainer-button"
-                onClick={() => setReceiptInspectorMode((current) => current === "pending" ? null : "pending")}
-                type="button"
-              >
-                Explore the receipt pipeline
-              </button>
-            </div>
-          )}
-
-          {!liveCampaign && githubAccessStatus?.paused ? (
-            <div className="cockpit-events intelligence-events standby-events" aria-label="GitHub pause status">
-              <div className="cockpit-event danger pinned">
-                <time>HOLD</time>
-                <span>{githubPauseEventLabel(githubAccessStatus)}</span>
-              </div>
-            </div>
-          ) : null}
-
-          {!liveCampaign ? (
-            <div className="runtime-radar standby-runtime-card">
-              <label>
-                <span>Provider</span>
-                <select
-                  onChange={(event) => setRuntimeProvider(event.currentTarget.value)}
-                  value={runtimeProvider}
-                >
-                  <option value="lmstudio">LM Studio</option>
-                  <option value="ollama">Ollama</option>
-                </select>
-              </label>
-              <label>
-                <span>Model</span>
-                <select
-                  disabled={runtimeModels.length === 0}
-                  onChange={(event) => setRuntimeModel(event.currentTarget.value)}
-                  value={runtimeModel}
-                >
-                  {runtimeModels.length === 0 ? (
-                    <option value="">No model</option>
-                  ) : (
-                    runtimeModels.map((model) => (
-                      <option key={model} value={model}>{model}</option>
-                    ))
-                  )}
-                </select>
-              </label>
-              {runtimeStatus ? (
-                <p
-                  className={`runtime-readiness${runtimeStatus.connected ? " is-ready" : " is-unavailable"}`}
-                  title={runtimeStatus.message}
-                >
-                  {runtimeStatus.connected
-                    ? `${runtimeStatus.providerLabel} ready · ${runtimeStatus.models.length} model${runtimeStatus.models.length === 1 ? "" : "s"}`
-                    : runtimeStatus.message}
-                </p>
-              ) : null}
-              <button
-                aria-label={workModeEnabled ? "Worker mode running" : "Run worker mode"}
-                className="runtime-run-button"
-                disabled={workModeEnabled || runtimeActive}
-                onClick={() => {
-                  void enableWorkMode();
-                }}
-                type="button"
-              >
-                <Play size={14} aria-hidden="true" />
-                <span>{workModeEnabled ? "Running" : "Contribute"}</span>
-              </button>
-              <button
-                aria-label="Stop worker mode"
-                className="runtime-run-button runtime-stop-button"
-                disabled={!workModeEnabled && !runtimeActive}
-                onClick={stopWorkMode}
-                type="button"
-              >
-                <Square size={13} aria-hidden="true" />
-                <span>Stop worker</span>
-              </button>
-            </div>
-          ) : null}
-
-          <div className="watch-grid">
-            <div>
-              <Cpu size={14} />
-              <small>Guardian Index</small>
-              <strong className="target-progress-heading">
-                <span>{guardianTargets.length} targets</span>
-                <em>{epochCompletionPercent}% completed</em>
-              </strong>
-              <span>{guardianEpochLabel} · {epochCompletedTargets}/{guardianTargets.length || 0} covered</span>
-            </div>
-            <div>
-              <Target size={14} />
-              <small>Next watch</small>
-              <strong>{nextWatchTarget?.protocolName || "loading"}</strong>
-              <span>{nextWatchTarget?.contractPaths[0] || "repository root"}</span>
-            </div>
-            <div>
-              <ShieldCheck size={14} />
-              <small>Last observed</small>
-              <strong>{watchObservation?.lastObservedCommit ? shortCommit(watchObservation.lastObservedCommit) : "none"}</strong>
-              <span>{watchObservation?.lastObservedAt ? new Date(watchObservation.lastObservedAt).toLocaleTimeString() : "waiting for first scan"}</span>
-            </div>
-          </div>
+      <WorkerControls native={native} online={nodeStatus === "online"} enabled={workModeEnabled}
+        finishing={runtimeActive && !workModeEnabled} provider={runtimeProvider} listing={runtimeStatus}
+        model={runtimeModel} onModel={setRuntimeModel}
+        onProvider={provider => {
+          discoveryRequest.current++;
+          setRuntimeStatus(null);
+          setRuntimeModels([]);
+          setRuntimeModel("");
+          setRuntimeProvider(provider);
+        }}
+        onCheck={() => refreshRuntimeModels(runtimeProvider)}
+        onStart={enableWorkMode} onStop={stopWorkMode}>
+        <section className="stats" aria-label="Node metrics">
+          <Info className="stat" label={reviewing ? "Model speed" : "Checks today"} trigger={<>
+            <span className="field">{reviewing ? "Speed" : "Checks today"}</span>
+            <span className="measure">{reviewing ? <>{currentTokensPerSecond.toFixed(1)}<small>tok/s</small></> : checks.toLocaleString()}</span>
+          </>}>
+            {reviewing ? <p>Tokens per second measures how quickly the local model generates text. The last reported speed stays visible after a run.</p>
+              : <p>This computer has checked {checks.toLocaleString()} receipts today. Automatic verification stays on when the AI worker is off.</p>}
+          </Info>
+          <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("verified")}>
+            <span className="field">Verified credits <ChevronRight size={15}/></span>
+            <span className="measure">{creditSummary.total.toLocaleString()}</span>
+          </button>
+          <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("pending")}>
+            <span className="field">Pending credits <ChevronRight size={15}/></span>
+            <span className="measure">{formatCreditAmount(projectedPendingCredits)}</span>
+          </button>
+          <Info className="stat" label="Connected peers" trigger={<>
+            <span className="field">Peers</span>
+            <span className="measure">{activeLinkCount}
+              {activeLinkCount > 0 && <span className="bars" aria-hidden="true"><i/><i/><i/><i/></span>}
+            </span>
+          </>}>{network}</Info>
         </section>
+      </WorkerControls>
 
-        {receiptInspectorMode ? (
+      {receiptInspectorMode && (
+        <Details label="Receipt inspector" onDismiss={closeInspector}>
           <ReceiptInspector
             campaigns={sortedCampaigns}
             mode={receiptInspectorMode}
-            onClose={() => setReceiptInspectorMode(null)}
+            onClose={closeInspector}
             onModeChange={setReceiptInspectorMode}
             snapshots={campaignSnapshots}
+            summary={receiptInspectorMode === "verified"
+              ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and have no cash value.`
+              : `Estimated pending credits: ${formatCreditAmount(networkProgress.pendingGrossCredits)} awaiting verification + ${pendingReceiptMeter} in progress − ${formatCreditAmount(networkProgress.pendingPenaltyCredits)} in deductions.`}
           />
-        ) : null}
-
-        <div className="system-message-stack">
-          {nodeError ? <div className="error-banner" role="alert">Node error: {nodeError}</div> : null}
-          {!isTauriRuntime() ? (
-            <div className="preview-banner" role="note">
-              Read-only browser preview. Signing, persistence, and networking require the native app.
-            </div>
-          ) : null}
+        </Details>
+      )}
+      {(nodeError || pause || notice) && (
+        <div className={"notice" + (nodeError || pause ? " warning" : "")} role={nodeError ? "alert" : "status"}>
+          {nodeError || pause || notice}
         </div>
-
-        <footer>
-          <span>WHY. Node v{APP_VERSION} mainnet</span>
-          <span>ATP envelope v0.3</span>
-          <span>Ed25519 identity proof</span>
-          <span>SQLite event chain</span>
-          <span>Relay + direct libp2p</span>
-          <span>ATP Credits are receipt-backed</span>
-        </footer>
-      </main>
-
-      {notice ? <div className="notice" role="status">{notice}</div> : null}
-    </div>
+      )}
+    </main>
   );
 }
 

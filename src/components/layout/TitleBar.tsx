@@ -1,17 +1,53 @@
-import { type MouseEvent } from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Square, X } from "lucide-react";
-import { NodeBrand } from "@/components/layout/NodeBrand";
-import { isTauriRuntime, truncatePeerId } from "@/lib/utils";
+import { History, Minus, Moon, Square, Sun, X } from "lucide-react";
+import { Info } from "./Details";
+import { isTauriRuntime } from "@/lib/utils";
 import { useCyphesStore } from "@/store/useCyphesStore";
 
-export function TitleBar() {
+const THEME_KEY = "why.node.appearance";
+function Appearance() {
+  const [dark, setDark] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_KEY) === "dark";
+    } catch {
+      return false;
+    }
+  });
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#101112" : "#ffffff");
+  }, [dark]);
+
+  return (
+    <button
+      type="button"
+      className="icon"
+      title={dark ? "Use light mode" : "Use dark mode"}
+      aria-pressed={dark}
+      aria-label="Dark mode"
+      onClick={() => {
+        setDark(!dark);
+        try {
+          localStorage.setItem(THEME_KEY, dark ? "light" : "dark");
+        } catch {
+          /* Keep this session usable if storage is unavailable. */
+        }
+      }}
+    >
+      {dark ? <Sun size={19} /> : <Moon size={19} />}
+    </button>
+  );
+}
+
+export function TitleBar({ network, activity }: { network: ReactNode; activity: ReactNode }) {
   const nodeStatus = useCyphesStore((state) => state.nodeStatus);
-  const peerId = useCyphesStore((state) => state.peerId);
   const isNativeApp = isTauriRuntime();
-  const nodeStatusLabel = nodeStatus === "online" ? truncatePeerId(peerId, 6, 5) : nodeStatus;
-  const usesNativeMacControls =
-    isNativeApp && /Macintosh|Mac OS X/.test(window.navigator.userAgent);
+  const usesNativeMacControls = isNativeApp && /Macintosh|Mac OS X/.test(window.navigator.userAgent);
+  const status = isNativeApp ? nodeStatus : "preview";
+  const label = { online: "Online", starting: "Connecting", error: "Connection error", preview: "Preview" }[
+    status
+  ];
 
   async function windowAction(action: "minimize" | "maximize" | "close") {
     if (!isTauriRuntime()) return;
@@ -23,39 +59,61 @@ export function TitleBar() {
 
   function startWindowDrag(event: MouseEvent<HTMLElement>) {
     if (!isTauriRuntime() || event.button !== 0) return;
-    if ((event.target as HTMLElement).closest("button")) return;
+    if ((event.target as HTMLElement).closest("button,dialog")) return;
     void getCurrentWindow().startDragging();
   }
 
   return (
-    <header
-      className={`titlebar${usesNativeMacControls ? " titlebar-native-mac" : ""}`}
-      data-tauri-drag-region
-      onMouseDown={startWindowDrag}
-    >
-      <div data-tauri-drag-region>
-        <NodeBrand />
+    <header className="titlebar" onMouseDown={startWindowDrag}>
+      <span className="wordmark" aria-label="WHY Node">
+        WHY<span>.</span>
+      </span>
+      <div className="tools">
+        <Info
+          label={"Connection · " + label}
+          className={"connection " + status}
+          trigger={
+            <>
+              <i />
+              {label}
+            </>
+          }
+        >
+          {network}
+        </Info>
+        <span className="divider" />
+        <Info label="Recent activity" className="icon" trigger={<History size={21} />}>
+          {activity}
+        </Info>
+        <Appearance />
       </div>
-
-      <div className="titlebar-status" data-tauri-drag-region>
-        <span className={`status-light status-${isNativeApp ? nodeStatus : "preview"}`} />
-        <span>{isNativeApp ? nodeStatusLabel : "Browser preview"}</span>
-      </div>
-
-      {isNativeApp && !usesNativeMacControls ? (
+      {isNativeApp && !usesNativeMacControls && (
         <div className="window-controls">
-          <button aria-label="Minimize" onClick={() => void windowAction("minimize")} type="button">
+          <button
+            aria-label="Minimize"
+            className="icon"
+            onClick={() => void windowAction("minimize")}
+            type="button"
+          >
             <Minus size={14} />
           </button>
-          <button aria-label="Maximize" onClick={() => void windowAction("maximize")} type="button">
+          <button
+            aria-label="Maximize"
+            className="icon"
+            onClick={() => void windowAction("maximize")}
+            type="button"
+          >
             <Square size={12} />
           </button>
-          <button aria-label="Close" onClick={() => void windowAction("close")} type="button">
+          <button
+            aria-label="Close"
+            className="icon"
+            onClick={() => void windowAction("close")}
+            type="button"
+          >
             <X size={14} />
           </button>
         </div>
-      ) : (
-        <div aria-hidden="true" className="window-controls-spacer" data-tauri-drag-region />
       )}
     </header>
   );
