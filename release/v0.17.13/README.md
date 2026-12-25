@@ -1,4 +1,4 @@
-# WHY. Node v0.17.13: your balance, dark by default, and six fixes
+# WHY. Node v0.17.13: your balance, dark by default, and seven fixes
 
 [Windows x64](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg)
 
