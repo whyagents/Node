@@ -34,7 +34,7 @@ structured findings and a parser-fallback marker can still be preserved as an
 artifact, but it earns only 10% of the normal worker/verifier allocation.
 
 The UI displays only independently verified, receipt-derived credits as earned
-ATP. If someone edits `~/.cyphes/atp.sqlite3` and inserts a fake allocation,
+ATP. If someone edits `~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3` and inserts a fake allocation,
 the credit summary recomputes trust from the signed contribution and verifier
 records and ignores the forged row.
 

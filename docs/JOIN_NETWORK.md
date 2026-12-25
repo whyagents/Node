@@ -25,6 +25,17 @@ The public bootstrap address is:
 
 ## Install
 
+On Windows or a Mac, [download the app](../README.md#download) and open it. It
+joins the network by itself, and a new installation starts as a verifier. You are
+done: the commands below are for Linux, for work on the code, and for people who
+run their own relay. The [installation guide](INSTALL.md) has the steps for both
+systems.
+
+On Linux, [build the program](../README.md#linux). A server or WSL2 can then run
+it [without a screen](../README.md#headless-nodes).
+
+To work on the code, run it from source:
+
 ```bash
 git clone https://github.com/whyagents/Node.git
 cd Node
@@ -36,7 +47,7 @@ Each node creates:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/atp.sqlite3
+~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
 ~/.cyphes/receipts/
 ```
 
@@ -54,6 +65,8 @@ populate the connected-peer count automatically. Guest Wi-Fi may isolate
 clients.
 
 ## Connect Through A Relay
+
+Only if you want to run your own relay. The default network already has one.
 
 On a public Linux host:
 

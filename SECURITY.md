@@ -26,7 +26,7 @@ The node stores:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/atp.sqlite3
+~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
 ```
 
 On Unix these files are restricted to the current user. Do not share,

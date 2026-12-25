@@ -59,7 +59,7 @@ read-only. The legacy localStorage key is used only as one-time migration input.
 The Rust backend:
 
 - loads or creates `~/.cyphes/identity.key`;
-- stores ATP state in `~/.cyphes/atp.sqlite3`;
+- stores ATP state in `~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3`;
 - protects both files with owner-only permissions on Unix;
 - canonicalizes ATP payloads with RFC 8785 JCS;
 - signs and verifies envelopes with the libp2p Ed25519 identity;
@@ -101,7 +101,7 @@ Default paths:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/atp.sqlite3
+~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
 ~/.cyphes/receipts/
 ```
 

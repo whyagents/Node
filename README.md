@@ -90,14 +90,17 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
 
 **[Download WHY. Node for Windows (x64)](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe)**
 
-1. Run `WHY-Node_x64-setup.exe`. It installs for your user account, needs no
+1. If an earlier version named CYPHES is installed, uninstall it first. Your
+   identity and ledger stay in the `.cyphes` folder in your user folder. Keep it.
+   Then run `WHY-Node_x64-setup.exe`. It installs for your user account, needs no
    administrator rights, and adds Start menu and desktop shortcuts.
 2. The installer is not code-signed yet, so Windows SmartScreen shows
    **Windows protected your PC**. Choose **More info**, then **Run anyway**.
    On PCs with Smart App Control turned on, Windows blocks unsigned installers.
-3. Open **WHY. Node**. It starts as a **verifier**: it checks other nodes'
-   receipts, earns ATP Credits for accepted verifications, and needs no AI
-   model. That is all you need to do to join.
+3. Open **WHY. Node**. A new installation starts as a **verifier**: it checks
+   other nodes' receipts, earns ATP Credits for accepted verifications, and needs
+   no AI model. That is all you need to do to join. After an update, a worker
+   that was on stays on.
 
 To also run audit work, install [Ollama](https://ollama.com) or
 [LM Studio](https://lmstudio.ai) and load a chat model. In the app, press **Set up
@@ -123,15 +126,53 @@ versions before 12.3 are not tested on a real Mac. Download the
 [Mac checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
 to verify the disk image before installing.
 
-Quit CYPHES or any previous copy of WHY Node, then open the disk image and
-drag **WHY Node** to **Applications**. Keep `~/.cyphes` to reuse your identity
-and ledger. New installations start in verifier mode. The app is ad hoc
-signed and has no Apple notarization, so macOS may block first launch.
+1. Quit any previous copy of WHY Node. If an earlier version named CYPHES is
+   installed, quit it and move it to the Trash, so two copies do not run against
+   the same identity. Keep `~/.cyphes` to reuse your identity and ledger.
+2. Open the disk image and drag **WHY Node** to **Applications**.
+3. Open **WHY Node**. The app has no Apple notarization, so macOS may block the
+   first launch. If it does, open **System Settings**, choose **Privacy &
+   Security**, scroll down, choose **Open Anyway** and confirm. Your Mac may ask
+   for your login password. On macOS 12 or older the button is in **System
+   Preferences**, under **Security & Privacy**, **General**. It is there for about
+   an hour after you try to open the app. If it is gone, open the app again.
+
+New installations start in verifier mode. After an update, a worker that was on
+stays on.
 
 ### Linux
 
-[Build from source](#run-the-desktop-node) for a desktop session or follow
-the headless instructions below for a server or WSL2.
+There is no Linux download yet, so build the program from source. The steps are
+the same for a desktop, a server and WSL2.
+
+1. Install Git and
+   [Tauri's Linux packages](https://v2.tauri.app/start/prerequisites/#linux). A
+   server needs these packages too, although no window opens. On Debian or Ubuntu:
+
+   ```bash
+   sudo apt update
+   sudo apt install git libwebkit2gtk-4.1-dev build-essential curl wget file \
+     libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+   ```
+
+2. Install [Node.js](https://nodejs.org/) 20.19+ or 22.12+ and
+   [Rust stable](https://rustup.rs/).
+3. Get the code and build the program:
+
+   ```bash
+   git clone https://github.com/whyagents/Node.git
+   cd Node
+   npm install
+   npm run tauri build -- --no-bundle
+   ```
+
+4. Start it. On a desktop:
+
+   ```bash
+   src-tauri/target/release/cyphes-desktop
+   ```
+
+   On a server or WSL2, continue with [Headless nodes](#headless-nodes).
 
 ### Headless nodes
 
@@ -140,13 +181,26 @@ This is the supported path for WSL2, servers, and any host without a desktop
 session, where the GUI build would previously start, fail to composite a
 webview, and then idle forever without connecting to the relay.
 
+[Build the program](#linux) first. Then start a verifier, which needs no AI
+model:
+
+```bash
+src-tauri/target/release/cyphes-desktop --headless
+```
+
+It stops when you close the terminal or the SSH session. To keep it running, start
+it inside `tmux` or as a systemd service.
+
+To also review code, name a model that Ollama or LM Studio serves on that
+machine:
+
 ```bash
 CYPHES_HEADLESS=1 \
 CYPHES_CONTRIBUTE=1 \
 CYPHES_CONTRIBUTE_PROVIDER=ollama \
 CYPHES_CONTRIBUTE_MODEL=glm-5.2:cloud \
 RUST_LOG=cyphes_desktop_lib=info \
-./cyphes-desktop
+src-tauri/target/release/cyphes-desktop
 ```
 
 `--headless` works in place of `CYPHES_HEADLESS=1`. The node logs
@@ -599,12 +653,15 @@ Artifact Two independently returns:
 
 ## Run The Desktop Node
 
+This starts the app in development mode, from source, on a Mac, Windows or a
+Linux desktop. To install the finished app instead, see [Download](#download).
+
 Prerequisites:
 
 - Node.js 20.19+ or 22.12+
 - npm 10+
 - Rust stable
-- Tauri platform dependencies
+- [Tauri platform dependencies](https://v2.tauri.app/start/prerequisites/)
 
 ```bash
 git clone https://github.com/whyagents/Node.git
@@ -623,7 +680,7 @@ The node creates:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/atp.sqlite3
+~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
 ~/.cyphes/receipts/
 ```
 
