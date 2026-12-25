@@ -857,39 +857,36 @@ function AppContent() {
           campaign,
           summary: summaryByCampaign.get(campaign.campaignId),
         }))
-        .filter(({ summary }) => {
-          if (!summary) return true;
-          if (receiptInspectorMode === "pending") return summary.pendingContributions > 0;
-          return summary.totalContributions > 0;
-        })
+        .filter(({ summary }) => !summary || summary.totalContributions > 0)
         .sort((a, b) => {
-          if (receiptInspectorMode === "penalized") {
-            const waiting = (item: typeof a) => Number((item.summary?.parserFallbackPendingContributions ?? 0) > 0);
-            if (waiting(a) !== waiting(b)) return waiting(b) - waiting(a);
+          // Every tab lists receipts from the same campaigns, those still waiting for a check first.
+          if (receiptInspectorMode !== "verified") {
+            const waiting = ({ summary }: typeof a) =>
+              Number(
+                (receiptInspectorMode === "pending"
+                  ? summary?.pendingContributions
+                  : summary?.parserFallbackPendingContributions) || 0,
+              ) > 0;
+            if (waiting(a) !== waiting(b)) return waiting(a) ? -1 : 1;
           }
           const latestA = a.summary?.latestActivityAt || Date.parse(a.campaign.updatedAt) || 0;
           const latestB = b.summary?.latestActivityAt || Date.parse(b.campaign.updatedAt) || 0;
           return latestB - latestA;
         })
         .slice(0, 14);
-      const loaded = await Promise.all(
-        candidates.map(async ({ campaign }) => {
-          try {
-            return [
-              campaign.campaignId,
-              await p2p.getCampaignReport(campaign.campaignId),
-            ] as [string, CampaignReportSnapshot];
-          } catch {
-            return null;
-          }
-        }),
+      const reports = await Promise.all(
+        candidates.map(({ campaign }) => p2p.getCampaignReport(campaign.campaignId).catch(() => null)),
       );
-      if (!disposed) {
-        const entries = loaded.filter(
-          (entry): entry is [string, CampaignReportSnapshot] => Boolean(entry),
-        );
-        setReceiptSnapshots((current) => ({ ...current, ...Object.fromEntries(entries) }));
-      }
+      if (disposed) return;
+      // Only what was just read, so that no old copy lingers. A failed read keeps the last one.
+      setReceiptSnapshots((current) =>
+        Object.fromEntries(
+          candidates.flatMap(({ campaign: { campaignId } }, index) => {
+            const snapshot = reports[index] ?? current?.[campaignId];
+            return snapshot ? [[campaignId, snapshot]] : [];
+          }),
+        ),
+      );
     }
     void refreshInspectorSnapshots();
     return () => {
