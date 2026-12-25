@@ -21,6 +21,9 @@ export interface ReadoutState {
   waiting: number;
   participated: boolean;
   returning: boolean;
+  findingModels: boolean;
+  held: number;
+  lastRunError: string | null;
 }
 
 // Receipts this node verified on the current local day. The credit records are the
@@ -55,6 +58,14 @@ export function readoutFor(s: ReadoutState) {
       title: "Welcome to WHY.",
       text: "Starting the node and checking for local models.",
     };
+  if (s.worker && s.held && !s.reviewing)
+    return {
+      phase: "Worker on",
+      title: "Worker is waiting",
+      text:
+        s.held.toLocaleString() +
+        " of your reviews are waiting for another computer to check them.\nWHY will start new reviews after that.",
+    };
   if (s.reviewing || (s.worker && s.finished)) {
     const phase = s.reviewing ? (s.worker ? "Reviewing code" : "Finishing review") : "Model run complete";
     return {
@@ -72,11 +83,23 @@ export function readoutFor(s: ReadoutState) {
       text: "WHY keeps trying by itself. Your computer will check new receipts once it reconnects.",
     };
   if (s.worker) {
+    if (!s.hasModel && s.findingModels)
+      return {
+        phase: "Worker on",
+        title: "Checking for models",
+        text: "WHY is asking your local AI provider which models it has. Automatic receipt checks stay on.",
+      };
     if (!s.hasModel)
       return {
         phase: "Worker waiting",
         title: "Choose a model",
         text: "Open your local AI provider and load a model. Automatic receipt checks stay on.",
+      };
+    if (s.lastRunError)
+      return {
+        phase: "Worker on",
+        title: "Last review failed",
+        text: s.lastRunError + "\nWHY will try other work, or this review again later.",
       };
     return {
       phase: "Worker on",
@@ -211,7 +234,7 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
           )}
         </div>
         {progress === null ? (
-          <Dial ready={state.native && state.status === "online" && !state.offline} />
+          <Dial ready={state.native && state.status === "online" && !state.offline && !(state.worker && state.lastRunError)} />
         ) : (
           <div className="percentage" aria-hidden="true">
             {progress}

@@ -40,11 +40,17 @@ function Appearance() {
   );
 }
 
-export function TitleBar({ network, activity, offline }: { network: ReactNode; activity: ReactNode; offline: boolean }) {
+interface TitleBarProps {
+  network: ReactNode;
+  activity: ReactNode;
+  link: "starting" | "online" | "offline";
+}
+
+export function TitleBar({ network, activity, link }: TitleBarProps) {
   const nodeStatus = useCyphesStore((state) => state.nodeStatus);
   const isNativeApp = isTauriRuntime();
   const usesNativeMacControls = isNativeApp && /Macintosh|Mac OS X/.test(window.navigator.userAgent);
-  const status = !isNativeApp ? "preview" : offline && nodeStatus === "online" ? "offline" : nodeStatus;
+  const status = !isNativeApp ? "preview" : nodeStatus === "online" ? link : nodeStatus;
   const label = { online: "Online", offline: "Offline", starting: "Connecting", error: "Connection error", preview: "Preview" }[
     status
   ];
@@ -64,8 +70,8 @@ export function TitleBar({ network, activity, offline }: { network: ReactNode; a
   }
 
   return (
-    <header className="titlebar" onMouseDown={startWindowDrag}>
-      <span className="wordmark" aria-label="WHY Node">
+    <header className="titlebar" data-tauri-drag-region onMouseDown={startWindowDrag}>
+      <span className="wordmark" aria-label="WHY Node" data-tauri-drag-region>
         WHY<span>.</span>
       </span>
       <div className="tools">
