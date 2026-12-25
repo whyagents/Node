@@ -80,7 +80,7 @@ export function Info({
         title={label}
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
-        aria-label={label}
+        aria-label={className === "icon" ? label : undefined}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
         {trigger}

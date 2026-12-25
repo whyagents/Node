@@ -30,6 +30,8 @@ export function WorkerControls(props: Props) {
   const action = useRef<HTMLButtonElement>(null);
   const models = listing?.provider === provider ? listing.models : [];
   const ready = models.includes(model);
+  // The advice already covers a server that is not running. Anything the server itself answered is worth showing.
+  const answered = listing && !listing.connected && !/not reachable/i.test(listing.message) ? listing.message : "";
   const first = !configured && !enabled && !finishing;
   const providerName = provider === "ollama" ? "Ollama" : "LM Studio";
   function close() {
@@ -68,7 +70,7 @@ export function WorkerControls(props: Props) {
   }
   const choose = !setup && !enabled && (first || !ready);
   const stop = enabled && !setup;
-  const disabled = !native || finishing || checking || (!online && !stop && (setup || !choose) && ready);
+  const disabled = !native || finishing || (checking && !stop) || (!online && !stop && (setup || !choose) && ready);
   return (
     <>
       {setup ? (
@@ -79,13 +81,13 @@ export function WorkerControls(props: Props) {
                 ? "Desktop app required"
                 : ready
                   ? "Choose a local model"
-                  : checking
+                  : checking || !listing
                     ? "Checking for models…"
                     : "No local model found"}
             </h2>
             <select
               aria-label="Provider"
-              disabled={!native || checking}
+              disabled={!native}
               value={provider}
               onChange={(e) => {
                 setError("");
@@ -133,6 +135,7 @@ export function WorkerControls(props: Props) {
                 (provider === "ollama"
                   ? "Open Ollama and install a model. Then check again or select LM Studio."
                   : "Load a model in LM Studio and start its local server. Then check again or select Ollama.")}
+              {answered && <small title={answered}>{answered}</small>}
             </p>
           )}
         </section>
@@ -165,7 +168,6 @@ export function WorkerControls(props: Props) {
             onClick={() => setSetup(true)}
             disabled={finishing}
             title="Choose a local model"
-            aria-label="Choose a local model"
           >
             <Cpu size={25} />
             <span className="stack">

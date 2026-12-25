@@ -79,6 +79,7 @@ main {
   max-width: 1600px;
   margin: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows:
     var(--h) minmax(298px, 1fr) clamp(125px, 24.3vh, 265px)
     var(--bottom);
@@ -518,6 +519,11 @@ h1,
 }
 .intro {
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
   color: var(--mute);
   font-size: max(15px, calc(18.5 * var(--u)));
   line-height: 1.57;
@@ -604,12 +610,20 @@ select {
   padding-left: 3vw;
   border-left: 1px solid var(--line);
 }
-.notice {
+.notices {
   position: fixed;
   bottom: calc(var(--bottom) + 6px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 7px 14px;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  pointer-events: none;
+}
+.notice {
+  padding: 0 14px;
+  border: solid transparent;
+  border-width: 7px 0;
   background: var(--fg);
   color: var(--bg);
   font-size: 13px;
@@ -617,8 +631,10 @@ select {
   max-width: 85vw;
   width: max-content;
   overflow-wrap: anywhere;
-  max-height: 4.8em;
-  overflow: auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .notice.warning {
   background: var(--accent);
@@ -814,4 +830,12 @@ pre {
 .raw-receipt summary svg {
   display: inline;
   vertical-align: -2px;
+}
+.options p small {
+  display: block;
+  margin-top: 6px;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

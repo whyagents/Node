@@ -369,6 +369,7 @@ function AppContent() {
   );
   const [, setAutoBusy] = useState(false);
   const [, setAutoPulse] = useState("Autonomous guardian loop starting.");
+  const [lastRunError, setLastRunError] = useState<string | null>(null);
   const runtimeStartedAtRef = useRef<number | null>(null);
   const lastPhaseRef = useRef("");
   const autoBusyRef = useRef(false);
@@ -387,6 +388,8 @@ function AppContent() {
   }
 
   const discoveryRequest = useRef(0);
+  const discoveryFloor = useRef(0);
+  const switchingProvider = useRef(false);
   const autoProviderFallbackRef = useRef(true);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
@@ -600,6 +603,7 @@ function AppContent() {
 
   async function refreshRuntimeModels(provider = runtimeProvider, allowProviderFallback = false) {
     // A response for the previous provider must not replace the selected model.
+    // A newer answer with models retires older ones. A slow server still gets its answer in.
     const request = ++discoveryRequest.current;
     let selectedProvider = provider;
     let listing = await p2p.listLocalModelModels(provider);
@@ -612,8 +616,13 @@ function AppContent() {
         break;
       }
     }
-    if (request !== discoveryRequest.current) return listing;
-    if (selectedProvider !== provider) setRuntimeProvider(selectedProvider);
+    if (request < discoveryFloor.current) return listing;
+    if (listing.models.length > 0) discoveryFloor.current = request;
+    if (selectedProvider !== provider) {
+      discoveryFloor.current = discoveryRequest.current + 1;
+      setRuntimeProvider(selectedProvider);
+    }
+    switchingProvider.current = false;
     setRuntimeStatus(listing);
     setRuntimeModels(listing.models);
     setRuntimeModel((current) => {
@@ -628,6 +637,7 @@ function AppContent() {
 
   async function enableWorkMode() {
     if (workModeEnabled) return;
+    setLastRunError(null);
     let selectedModel = runtimeModel;
     let availableModels = runtimeModels;
     if (!selectedModel || availableModels.length === 0) {
@@ -1269,6 +1279,9 @@ function AppContent() {
       setActionJobId(null);
     }
     saveWorkUnitFailures(window.localStorage, failures, Date.now());
+    // The node sends no closing progress event for a run that ended without a submission.
+    if (outcome.kind !== "submitted") setLatestRuntimeProgress(null);
+    setLastRunError(outcome.kind === "failed" ? (outcome.error instanceof Error ? outcome.error.message : String(outcome.error)) : null);
 
     if (outcome.kind === "stale") {
       await refreshCampaignSnapshot(campaign.campaignId);
@@ -1379,6 +1392,9 @@ function AppContent() {
         pushAutoPulse("Verifier mode active", "info");
         return;
       }
+      // The model list of the provider just chosen is on its way. Without it the loop would
+      // skip open work and create a new campaign instead.
+      if (switchingProvider.current) return;
       if (autoMode.autoWorker) {
         const worked = await autoWorkerNextUnit();
         if (worked) return;
@@ -1416,14 +1432,14 @@ function AppContent() {
   }
 
   const native = isTauriRuntime();
-  const reachable = !networkInfo || networkInfo.relay_connected || peerCount > 0;
-  const [offline, setOffline] = useState(false);
+  const reachable = !!networkInfo && (networkInfo.relay_connected || peerCount > 0);
+  const [link, setLink] = useState<"starting" | "online" | "offline">("starting");
   useEffect(() => {
     if (reachable) {
-      setOffline(false);
+      setLink("online");
       return;
     }
-    const timer = window.setTimeout(() => setOffline(true), OFFLINE_AFTER_MS);
+    const timer = window.setTimeout(() => setLink("offline"), OFFLINE_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [reachable]);
   const reviewing = runtimeActive || (runtimeRecentlyFinished && workModeEnabled);
@@ -1474,18 +1490,20 @@ function AppContent() {
 
   return (
     <main className="node">
-      <TitleBar network={network} activity={activity} offline={offline} />
+      <TitleBar network={network} activity={activity} link={link} />
       <Readout state={{
-        native, status: nodeStatus, offline, worker: workModeEnabled, checks,
+        native, status: nodeStatus, offline: link === "offline", worker: workModeEnabled, checks,
         participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
           creditSummary.allocations.some(item => (item.buckets?.participation ?? 0) > 0),
         returning: creditSummary.total > 0,
-        hasModel: !!runtimeModel, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
+        held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
+        lastRunError,
+        hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
         campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
         phase: latestRuntimeProgress?.phase,
         progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
         verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
-        waiting: networkProgress.pendingContributions,
+        waiting: pendingVerificationCount,
       }} details={reviewing ? <>
         <Item name="Phase">{latestRuntimeProgress?.phase}</Item>
         {active && campaignDetails}
@@ -1499,7 +1517,8 @@ function AppContent() {
         finishing={runtimeActive && !workModeEnabled} provider={runtimeProvider} listing={runtimeStatus}
         model={runtimeModel} onModel={setRuntimeModel}
         onProvider={provider => {
-          discoveryRequest.current++;
+          discoveryFloor.current = discoveryRequest.current + 1;
+          switchingProvider.current = true;
           setRuntimeStatus(null);
           setRuntimeModels([]);
           setRuntimeModel("");
@@ -1546,11 +1565,11 @@ function AppContent() {
           />
         </Details>
       )}
-      {(nodeError || pause || notice) && (
-        <div className={"notice" + (nodeError || pause ? " warning" : "")} role={nodeError ? "alert" : "status"}>
-          {nodeError || pause || notice}
-        </div>
-      )}
+      <div className="notices">
+        {nodeError && <div className="notice warning" role="alert">{nodeError}</div>}
+        {pause && <div className="notice warning" role="status">{pause}</div>}
+        {notice && !(pause && isGitHubBackoffError(notice)) && <div className="notice" role="status">{notice}</div>}
+      </div>
     </main>
   );
 }
