@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readoutFor, type ReadoutState } from "./Readout";
+import type { CreditAllocation } from "@/types";
+import { checksToday, readoutFor, type ReadoutState } from "./Readout";
 
 const online: ReadoutState = {
   native: true,
   status: "online",
+  offline: false,
   checks: 0,
   worker: false,
   hasModel: false,
@@ -14,6 +16,7 @@ const online: ReadoutState = {
   total: 0,
   waiting: 0,
   participated: false,
+  returning: false,
 };
 
 describe("Node window status", () => {
@@ -40,5 +43,22 @@ describe("Node window status", () => {
   it("keeps the current review visible until the worker finishes", () => {
     expect(readoutFor({ ...online, reviewing: true }).phase).toBe("Finishing review");
     expect(readoutFor({ ...online, participated: true }).title).toBe("Worker off");
+  });
+  it("says so when the network cannot be reached, but keeps a running review on screen", () => {
+    expect(readoutFor({ ...online, offline: true }).phase).toBe("Offline");
+    expect(readoutFor({ ...online, offline: true, worker: true, reviewing: true }).phase).toBe("Reviewing code");
+  });
+  it("does not call the worker off for someone who only checks receipts", () => {
+    expect(readoutFor({ ...online, returning: true }).title).toBe("Checks up to date");
+  });
+  it("never shows 100% while receipts are still waiting", () => {
+    expect(readoutFor({ ...online, verified: 4538, total: 4550, waiting: 12, progress: 100 }).percent).toBe(99);
+  });
+  it("counts today's checks from the credit records", () => {
+    const now = new Date(2026, 11, 21, 18);
+    const credit = (verification: number, issuedAt?: Date) =>
+      ({ buckets: { participation: 0, verification, coverage: 0, finding: 0, bonusAllocationPlaceholder: 0 }, issuedAt: issuedAt?.toISOString() }) as CreditAllocation;
+    const list = [credit(40, new Date(2026, 11, 21, 9)), credit(4, new Date(2026, 11, 21, 1)), credit(40, new Date(2026, 11, 20, 23)), credit(0, new Date(2026, 11, 21, 9)), credit(40)];
+    expect(checksToday(list, now)).toBe(2);
   });
 });

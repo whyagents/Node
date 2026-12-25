@@ -811,3 +811,7 @@ pre {
     grid-template-columns: 1fr 1.2fr 1.2fr 0.65fr;
   }
 }
+.raw-receipt summary svg {
+  display: inline;
+  vertical-align: -2px;
+}

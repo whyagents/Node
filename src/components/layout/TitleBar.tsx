@@ -40,12 +40,12 @@ function Appearance() {
   );
 }
 
-export function TitleBar({ network, activity }: { network: ReactNode; activity: ReactNode }) {
+export function TitleBar({ network, activity, offline }: { network: ReactNode; activity: ReactNode; offline: boolean }) {
   const nodeStatus = useCyphesStore((state) => state.nodeStatus);
   const isNativeApp = isTauriRuntime();
   const usesNativeMacControls = isNativeApp && /Macintosh|Mac OS X/.test(window.navigator.userAgent);
-  const status = isNativeApp ? nodeStatus : "preview";
-  const label = { online: "Online", starting: "Connecting", error: "Connection error", preview: "Preview" }[
+  const status = !isNativeApp ? "preview" : offline && nodeStatus === "online" ? "offline" : nodeStatus;
+  const label = { online: "Online", offline: "Offline", starting: "Connecting", error: "Connection error", preview: "Preview" }[
     status
   ];
 

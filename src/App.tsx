@@ -9,7 +9,7 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
-import { Readout } from "@/components/Readout";
+import { checksToday, OFFLINE_AFTER_MS, Readout } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
 import {
@@ -1416,6 +1416,16 @@ function AppContent() {
   }
 
   const native = isTauriRuntime();
+  const reachable = !networkInfo || networkInfo.relay_connected || peerCount > 0;
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (reachable) {
+      setOffline(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setOffline(true), OFFLINE_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [reachable]);
   const reviewing = runtimeActive || (runtimeRecentlyFinished && workModeEnabled);
   const active = liveCampaign?.campaignId === latestRuntimeProgress?.campaignId ? liveCampaign : null;
   const network = (
@@ -1458,15 +1468,18 @@ function AppContent() {
     </>
   );
   const pause = githubAccessStatus?.paused ? githubPauseEventLabel(githubAccessStatus) : null;
-  const checks = normalizedAutoCounters.verifications;
+  const today = new Date().toDateString();
+  const checks = useMemo(() => checksToday(creditSummary.allocations), [creditSummary, today]);
   const closeInspector = () => setReceiptInspectorMode(null);
 
   return (
     <main className="node">
-      <TitleBar network={network} activity={activity} />
+      <TitleBar network={network} activity={activity} offline={offline} />
       <Readout state={{
-        native, status: nodeStatus, worker: workModeEnabled, checks,
-        participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 || creditSummary.total > 0,
+        native, status: nodeStatus, offline, worker: workModeEnabled, checks,
+        participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
+          creditSummary.allocations.some(item => (item.buckets?.participation ?? 0) > 0),
+        returning: creditSummary.total > 0,
         hasModel: !!runtimeModel, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
         campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
         phase: latestRuntimeProgress?.phase,

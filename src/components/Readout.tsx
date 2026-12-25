@@ -1,11 +1,12 @@
 import { memo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Info } from "./layout/Details";
-import type { NodeStatus } from "@/types";
+import type { CreditAllocation, NodeStatus } from "@/types";
 
 export interface ReadoutState {
   native: boolean;
   status: NodeStatus;
+  offline: boolean;
   checks: number;
   worker: boolean;
   hasModel: boolean;
@@ -19,7 +20,21 @@ export interface ReadoutState {
   total: number;
   waiting: number;
   participated: boolean;
+  returning: boolean;
 }
+
+// Receipts this node verified on the current local day. The credit records are the
+// complete list: the node verifies in the background, where the screen sees no event.
+export function checksToday(allocations: CreditAllocation[], now = new Date()) {
+  const day = now.toDateString();
+  return allocations.filter(
+    (item) => (item.buckets?.verification ?? 0) > 0 && item.issuedAt && new Date(item.issuedAt).toDateString() === day,
+  ).length;
+}
+
+// The node can be running without reaching anyone. Relay links drop and return within
+// seconds, so only a longer gap counts as offline.
+export const OFFLINE_AFTER_MS = 20_000;
 
 export function readoutFor(s: ReadoutState) {
   if (!s.native)
@@ -50,6 +65,12 @@ export function readoutFor(s: ReadoutState) {
       progressLabel: "Code review progress",
     };
   }
+  if (s.offline)
+    return {
+      phase: "Offline",
+      title: "Can’t reach the network",
+      text: "WHY keeps trying by itself. Your computer will check new receipts once it reconnects.",
+    };
   if (s.worker) {
     if (!s.hasModel)
       return {
@@ -63,19 +84,26 @@ export function readoutFor(s: ReadoutState) {
       text: "WHY will start the next available review automatically. Receipt checks are on.",
     };
   }
-  if (s.total && s.waiting)
+  if (s.total && s.waiting) {
     return {
       phase: "Automatic checks on",
       title: "Checking receipts",
       text: s.verified.toLocaleString() + " of " + s.total.toLocaleString() + " network receipts verified",
-      percent: s.progress,
+      percent: Math.min(s.progress, 99),
       progressLabel: "Network receipts verified",
     };
+  }
   if (!s.checks && s.participated)
     return {
       phase: "Automatic checks on",
       title: "Worker off",
       text: "Your computer will keep checking new receipts. Start the worker to review code again.",
+    };
+  if (!s.checks && s.returning)
+    return {
+      phase: "Automatic checks on",
+      title: "Checks up to date",
+      text: "No new receipts yet today.\nWHY will check them automatically.",
     };
   if (!s.checks)
     return {
@@ -183,7 +211,7 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
           )}
         </div>
         {progress === null ? (
-          <Dial ready={state.native && state.status === "online"} />
+          <Dial ready={state.native && state.status === "online" && !state.offline} />
         ) : (
           <div className="percentage" aria-hidden="true">
             {progress}
