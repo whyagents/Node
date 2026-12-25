@@ -1,6 +1,7 @@
-import { memo, type ReactNode } from "react";
+import { type CSSProperties, memo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { Info } from "./layout/Details";
+import { Info, Item } from "./layout/Details";
+import { CREDIT_RATE, formatBalance } from "@/lib/balance";
 import type { CreditAllocation, NodeStatus } from "@/types";
 
 export interface ReadoutState {
@@ -145,7 +146,7 @@ export function readoutFor(s: ReadoutState) {
   };
 }
 
-const Dial = memo(function Dial({ ready }: { ready: boolean }) {
+const Dial = memo(function Dial() {
   return (
     <svg className="dial" viewBox="-120 -120 240 240" fill="none" aria-hidden="true">
       {Array.from({ length: 144 }, (_, i) => {
@@ -161,18 +162,39 @@ const Dial = memo(function Dial({ ready }: { ready: boolean }) {
           />
         );
       })}
-      <circle r="79" stroke="var(--line)" strokeWidth=".9" />
-      <circle r="67" stroke="var(--faint)" strokeWidth=".9" />
-      <path
-        d={ready ? "M-29 0l19 19L31 -21" : "M-25 0h50"}
-        stroke="var(--instrument)"
-        strokeWidth="5.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <circle r="84" stroke="var(--line)" strokeWidth=".9" />
     </svg>
   );
 });
+
+// Verified credits in dollars. A dash until the ledger is read, so nobody sees a false zero.
+function Balance({ credits }: { credits: number | null }) {
+  const amount = credits === null ? "—" : formatBalance(credits);
+  return (
+    <Info
+      className="balance"
+      label="Balance"
+      trigger={
+        <>
+          <Dial />
+          <span className="worth" style={{ "--chars": Math.max(8, amount.length) } as CSSProperties}>
+            <span className="field">
+              Balance <ChevronRight size={14} />
+            </span>
+            <span className="amount">
+              {amount}
+              {credits !== null && <sup>*</sup>}
+            </span>
+          </span>
+        </>
+      }
+    >
+      <Item name="Verified credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
+      <Item name="Rate">{CREDIT_RATE}</Item>
+      <p>Credits can’t be redeemed yet. Final redeem ratio subject to change.</p>
+    </Info>
+  );
+}
 
 const Scale = memo(function Scale({ value, label }: { value: number; label: string }) {
   return (
@@ -198,7 +220,7 @@ const Scale = memo(function Scale({ value, label }: { value: number; label: stri
   );
 });
 
-export function Readout({ state, details }: { state: ReadoutState; details: ReactNode }) {
+export function Readout({ state, credits, details }: { state: ReadoutState; credits: number | null; details: ReactNode }) {
   const { phase, title, text, percent, progressLabel } = readoutFor(state);
   const progress = percent == null ? null : Math.max(0, Math.min(100, Math.round(percent)));
   return (
@@ -234,7 +256,7 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
           )}
         </div>
         {progress === null ? (
-          <Dial ready={state.native && state.status === "online" && !state.offline && !(state.worker && state.lastRunError)} />
+          <Balance credits={credits} />
         ) : (
           <div className="percentage" aria-hidden="true">
             {progress}
@@ -243,6 +265,9 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
         )}
       </div>
       {progress !== null && <Scale value={progress} label={progressLabel!} />}
+      {progress === null && credits !== null && (
+        <small className="fine-print">*{CREDIT_RATE}. Final redeem ratio subject to change.</small>
+      )}
     </section>
   );
 }

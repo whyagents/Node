@@ -339,6 +339,8 @@ export interface LocalModelList {
   providerLabel: string;
   connected: boolean;
   models: string[];
+  // Models the server listed that cannot write a review.
+  unusable?: string[];
   message: string;
 }
 

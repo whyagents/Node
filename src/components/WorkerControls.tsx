@@ -30,6 +30,7 @@ export function WorkerControls(props: Props) {
   const action = useRef<HTMLButtonElement>(null);
   const models = listing?.provider === provider ? listing.models : [];
   const ready = models.includes(model);
+  const unusable = listing?.provider === provider ? listing.unusable || [] : [];
   // The advice already covers a server that is not running. Anything the server itself answered is worth showing.
   const answered = listing && !listing.connected && !/not reachable/i.test(listing.message) ? listing.message : "";
   const first = !configured && !enabled && !finishing;
@@ -61,7 +62,8 @@ export function WorkerControls(props: Props) {
   async function handleAction() {
     if (setup) {
       if (!ready) return check();
-      if (!enabled) await props.onStart();
+      if (enabled) onModel(model);
+      else await props.onStart();
       setConfigured(true);
       close();
     } else if (enabled) props.onStop();
@@ -70,7 +72,7 @@ export function WorkerControls(props: Props) {
   }
   const choose = !setup && !enabled && (first || !ready);
   const stop = enabled && !setup;
-  const disabled = !native || finishing || (checking && !stop) || (!online && !stop && (setup || !choose) && ready);
+  const disabled = !native || finishing || (checking && !stop && !ready) || (!online && !stop && (setup || !choose) && ready);
   return (
     <>
       {setup ? (
@@ -83,7 +85,9 @@ export function WorkerControls(props: Props) {
                   ? "Choose a local model"
                   : checking || !listing
                     ? "Checking for models…"
-                    : "No local model found"}
+                    : unusable.length > 0
+                      ? "No model that can review code"
+                      : "No local model found"}
             </h2>
             <select
               aria-label="Provider"
@@ -132,10 +136,17 @@ export function WorkerControls(props: Props) {
           ) : (
             <p role="status">
               {error ||
-                (provider === "ollama"
-                  ? "Open Ollama and install a model. Then check again or select LM Studio."
-                  : "Load a model in LM Studio and start its local server. Then check again or select Ollama.")}
+                (unusable.length > 0
+                  ? provider === "ollama"
+                    ? "What Ollama has can’t write reviews. Install a chat model, then check again."
+                    : "What LM Studio has can’t write reviews. Load a chat model, then check again."
+                  : provider === "ollama"
+                    ? "Open Ollama and install a chat model. Then check again or select LM Studio."
+                    : "Load a chat model in LM Studio and start its local server. Then check again or select Ollama.")}
               {answered && <small title={answered}>{answered}</small>}
+              {!answered && unusable.length > 0 && (
+                <small title={unusable.join(", ")}>Found: {unusable.join(", ")}</small>
+              )}
             </p>
           )}
         </section>
@@ -177,7 +188,16 @@ export function WorkerControls(props: Props) {
             <ChevronDown size={16} />
           </button>
         )}
-        <button ref={action} className="action" type="button" onClick={handleAction} disabled={disabled}>
+        <button
+          ref={action}
+          className="action"
+          type="button"
+          // The button changes its job after a click, so the second half of a double-click must not count.
+          onClick={(event) => {
+            if (event.detail < 2) void handleAction();
+          }}
+          disabled={disabled}
+        >
           {!native ? (
             "Desktop only"
           ) : finishing ? (

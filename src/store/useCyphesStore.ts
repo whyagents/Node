@@ -30,6 +30,7 @@ interface CyphesState {
   peerId: string;
   agentId: string;
   peerCount: number;
+  peerIds: string[];
   networkInfo: NetworkInfo | null;
   jobs: AuditJob[];
   campaigns: ProtocolAuditCampaign[];
@@ -38,7 +39,7 @@ interface CyphesState {
   notice: string | null;
   setNodeOnline: (peerId: string, agentId: string) => void;
   setNodeError: (message: string) => void;
-  setPeerCount: (count: number) => void;
+  setPeers: (peerIds: string[]) => void;
   setNetworkInfo: (networkInfo: NetworkInfo) => void;
   replaceJobs: (jobs: AuditJob[]) => void;
   replaceCampaigns: (campaigns: ProtocolAuditCampaign[]) => void;
@@ -53,6 +54,7 @@ export const useCyphesStore = create<CyphesState>((set) => ({
   peerId: "",
   agentId: "",
   peerCount: 0,
+  peerIds: [],
   networkInfo: null,
   jobs: [],
   campaigns: [],
@@ -63,7 +65,7 @@ export const useCyphesStore = create<CyphesState>((set) => ({
   setNodeOnline: (peerId, agentId) =>
     set({ nodeStatus: "online", nodeError: null, peerId, agentId }),
   setNodeError: (message) => set({ nodeStatus: "error", nodeError: message }),
-  setPeerCount: (peerCount) => set({ peerCount }),
+  setPeers: (peerIds) => set({ peerIds, peerCount: peerIds.length }),
   setNetworkInfo: (networkInfo) =>
     set({ networkInfo, peerCount: networkInfo.connected_peers }),
   replaceJobs: (jobs) => set({ jobs }),

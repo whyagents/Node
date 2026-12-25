@@ -74,7 +74,8 @@ svg {
   flex-shrink: 0;
 }
 main {
-  height: 100svh;
+  position: relative;
+  height: 100vh;
   min-height: 565px;
   max-width: 1600px;
   margin: auto;
@@ -304,10 +305,10 @@ h1 {
   gap: calc(8 * var(--u));
   padding: 6px 0;
 }
-.stat + .stat {
+.stat ~ .stat {
   padding-left: calc(43 * var(--u));
 }
-.stat + .stat:before {
+.stat ~ .stat:before {
   content: "";
   display: block;
   position: absolute;
@@ -452,7 +453,6 @@ svg {
   user-select: none;
 }
 .tools,
-.window-controls,
 .model,
 .option,
 .choices,
@@ -472,10 +472,6 @@ svg {
 }
 .divider {
   margin: 0 5px 0 11px;
-}
-.window-controls {
-  margin-left: 24px;
-  gap: 4px;
 }
 .connection:not(.online) i {
   background: var(--accent);
@@ -507,10 +503,60 @@ h1,
 .path {
   max-width: 100%;
 }
-.dial {
+.balance {
+  position: relative;
   flex: none;
-  width: calc(230 * var(--u));
-  margin-right: calc(13 * var(--u));
+  width: calc(236 * var(--u));
+  margin-right: calc(10 * var(--u));
+  border-radius: 50%;
+}
+.dial {
+  width: 100%;
+}
+.balance:hover .field,
+.balance:hover .field svg {
+  color: var(--fg);
+}
+.worth {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.worth .field {
+  font-size: max(12px, calc(14 * var(--u)));
+  margin-bottom: calc(5 * var(--u));
+  padding-left: 14px;
+}
+.amount {
+  position: relative;
+  font-size: calc(262 * var(--u) / var(--chars));
+  font-weight: 430;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.amount sup {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  margin-left: 0.06em;
+  font-size: 0.5em;
+  line-height: 1;
+  color: var(--mute);
+}
+.fine-print {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--mute);
 }
 .standby h1 {
   font-size: calc(60 * var(--u));
@@ -817,7 +863,7 @@ pre {
   font-size: 0.91em;
 }
 @media (max-width: 880px) {
-  .stat + .stat {
+  .stat ~ .stat {
     padding-left: 3vw;
   }
   .field {
@@ -838,4 +884,16 @@ pre {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Panels on macOS before 12.3, which has no native dialogs and so no backdrop or centering. */
+dialog.plain {
+  display: block;
+  z-index: 2;
+  overflow: auto;
+}
+.receipts.plain {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 100vmax #0b0e154d;
 }

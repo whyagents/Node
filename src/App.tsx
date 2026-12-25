@@ -31,6 +31,7 @@ import {
   writeGenesisAutoCounters,
   writeGenesisAutoModeSettings,
 } from "@/lib/genesisAutoMode";
+import { pickModel, readModelChoice, saveModelChoice } from "@/lib/localModels";
 import { isTauriRuntime } from "@/lib/utils";
 import {
   attemptWorkUnit,
@@ -71,6 +72,7 @@ const PENDING_CONTRIBUTION_BASE_CREDIT = 35;
 const PARSER_FALLBACK_PENDING_MULTIPLIER = 0.10;
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || "0.17.8";
 const RUNTIME_PROVIDER_OPTIONS = ["lmstudio", "ollama"];
+const MAX_LISTED_PEERS = 10;
 
 interface GitHubRepository {
   full_name: string;
@@ -343,7 +345,9 @@ function guardianEpochKey(targetCursor: number, targetCount: number) {
 function AppContent() {
   const p2p = useP2P();
   const [, setActionJobId] = useState<string | null>(null);
-  const [runtimeProvider, setRuntimeProvider] = useState("lmstudio");
+  const [savedChoice] = useState(() => readModelChoice(() => window.localStorage, RUNTIME_PROVIDER_OPTIONS));
+  const modelChoice = useRef(savedChoice);
+  const [runtimeProvider, setRuntimeProvider] = useState(savedChoice?.provider || "lmstudio");
   const [runtimeModels, setRuntimeModels] = useState<string[]>([]);
   const [runtimeModel, setRuntimeModel] = useState("");
   const [runtimeStatus, setRuntimeStatus] = useState<LocalModelList | null>(null);
@@ -390,7 +394,8 @@ function AppContent() {
   const discoveryRequest = useRef(0);
   const discoveryFloor = useRef(0);
   const switchingProvider = useRef(false);
-  const autoProviderFallbackRef = useRef(true);
+  // Look at the other provider only while nobody has chosen one on this computer.
+  const autoProviderFallbackRef = useRef(!savedChoice);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
   const lastGitHubPauseRef = useRef("");
@@ -399,6 +404,7 @@ function AppContent() {
   const nodeError = useCyphesStore((state) => state.nodeError);
   const agentId = useCyphesStore((state) => state.agentId);
   const peerCount = useCyphesStore((state) => state.peerCount);
+  const peerIds = useCyphesStore((state) => state.peerIds);
   const networkInfo = useCyphesStore((state) => state.networkInfo);
   const campaigns = useCyphesStore((state) => state.campaigns);
   const networkSummary = useCyphesStore((state) => state.networkSummary);
@@ -625,14 +631,16 @@ function AppContent() {
     switchingProvider.current = false;
     setRuntimeStatus(listing);
     setRuntimeModels(listing.models);
-    setRuntimeModel((current) => {
-      if (current && listing.models.includes(current)) return current;
-      return listing.models[0] || "";
-    });
+    const saved = modelChoice.current?.models[selectedProvider];
+    setRuntimeModel((current) => pickModel(listing.models, saved, current));
     if (selectedProvider !== provider) {
       pushAutoPulse(`Using ${listing.providerLabel}`, "info");
     }
     return listing;
+  }
+
+  function chooseModel(provider: string, model?: string) {
+    modelChoice.current = saveModelChoice(() => window.localStorage, modelChoice.current, provider, model);
   }
 
   async function enableWorkMode() {
@@ -655,7 +663,7 @@ function AppContent() {
       }
     }
     if (!selectedModel && availableModels.length > 0) {
-      selectedModel = availableModels[0];
+      selectedModel = pickModel(availableModels, modelChoice.current?.models[runtimeProvider], "");
       setRuntimeModel(selectedModel);
     }
     if (!selectedModel) {
@@ -664,6 +672,7 @@ function AppContent() {
       setNotice(message);
       return;
     }
+    chooseModel(runtimeProvider, selectedModel);
     setAutoMode((current) => ({
       ...current,
       autoVerifier: true,
@@ -1395,6 +1404,11 @@ function AppContent() {
       // The model list of the provider just chosen is on its way. Without it the loop would
       // skip open work and create a new campaign instead.
       if (switchingProvider.current) return;
+      // Without a model this node cannot review anything, so it must not publish new campaigns either.
+      if (!runtimeModel) {
+        pushAutoPulse(`Waiting for ${runtimeProviderLabel}`, "warn");
+        return;
+      }
       if (autoMode.autoWorker) {
         const worked = await autoWorkerNextUnit();
         if (worked) return;
@@ -1446,9 +1460,14 @@ function AppContent() {
   const active = liveCampaign?.campaignId === latestRuntimeProgress?.campaignId ? liveCampaign : null;
   const network = (
     <>
-      <Item name="Peers">{activeLinkCount}</Item>
+      <Item name="Connected peers">{activeLinkCount}</Item>
+      {nodeStatus === "online" && peerIds.slice(0, MAX_LISTED_PEERS).map((id, index) => (
+        <Item name={`Peer ${index + 1}`} key={id}>{id}</Item>
+      ))}
+      {nodeStatus === "online" && peerIds.length > MAX_LISTED_PEERS &&
+        <Item name="Not listed">{peerIds.length - MAX_LISTED_PEERS} more</Item>}
+      {networkInfo && <Item name="This computer">{networkInfo.peer_id}</Item>}
       <Item name="Relay">{relayStatusLabel}</Item>
-      {networkInfo && <Item name="Peer ID">{networkInfo.peer_id}</Item>}
       <Item name="Node version">{APP_VERSION}</Item>
       <Item name="Protocol">{networkInfo?.protocol || "ATP envelope v0.3"}</Item>
       <p>{nodeError || (native ? "Ed25519 identity proof · SQLite event chain · Relay and direct libp2p" : "Read-only preview. Signing and networking require the desktop app.")}</p>
@@ -1504,7 +1523,7 @@ function AppContent() {
         progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
         verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
         waiting: pendingVerificationCount,
-      }} details={reviewing ? <>
+      }} credits={networkSummary ? creditSummary.total : null} details={reviewing ? <>
         <Item name="Phase">{latestRuntimeProgress?.phase}</Item>
         {active && campaignDetails}
       </> : <>
@@ -1515,8 +1534,13 @@ function AppContent() {
 
       <WorkerControls native={native} online={nodeStatus === "online"} enabled={workModeEnabled}
         finishing={runtimeActive && !workModeEnabled} provider={runtimeProvider} listing={runtimeStatus}
-        model={runtimeModel} onModel={setRuntimeModel}
+        model={runtimeModel}
+        onModel={model => {
+          chooseModel(runtimeProvider, model);
+          setRuntimeModel(model);
+        }}
         onProvider={provider => {
+          chooseModel(provider);
           discoveryFloor.current = discoveryRequest.current + 1;
           switchingProvider.current = true;
           setRuntimeStatus(null);
@@ -1560,7 +1584,7 @@ function AppContent() {
             onModeChange={setReceiptInspectorMode}
             snapshots={campaignSnapshots}
             summary={receiptInspectorMode === "verified"
-              ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and have no cash value.`
+              ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and can’t be redeemed yet.`
               : `Estimated pending credits: ${formatCreditAmount(networkProgress.pendingGrossCredits)} awaiting verification + ${pendingReceiptMeter} in progress − ${formatCreditAmount(networkProgress.pendingPenaltyCredits)} in deductions.`}
           />
         </Details>
