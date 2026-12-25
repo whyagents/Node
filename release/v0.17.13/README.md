@@ -11,9 +11,8 @@ worker that was on stays on.
 
 - **Balance.** The main screen shows your verified credits in dollars, at
   1 credit = $0.00001, and what you earned today. When credits arrive, the amount
-  rolls to its new value. While a percentage is on the screen, such as during a
-  review, the balance moves to the top. Credits can't be redeemed yet, and the
-  final redeem ratio is subject to change.
+  rolls to its new value. During a review the balance moves to the top. Credits
+  can't be redeemed yet, and the final redeem ratio is subject to change.
 - **Dark by default.** Use the sun or moon button to switch. If you already chose
   light, the app stays light.
 - **One view.** The logo and the controls now sit on the main view. The separate
@@ -40,6 +39,8 @@ Smaller changes:
 - A slow model server no longer blocks **Start worker** once a model is chosen, and
   a server you start after the app is found within 15 seconds.
 - On a Mac, the window no longer flashes white when the app opens.
+- Until the ledger is read, the numbers show a dash and not a zero.
+- On very wide screens the bottom band now reaches both edges.
 - The numbers no longer shift sideways when **Checks today** is open.
 
 ## Install on Windows

@@ -7,16 +7,17 @@
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Model name to whether it can hold a chat. Models the server says nothing about are left out.
 pub type CanChat = BTreeMap<String, bool>;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const ONE_ANSWER: Duration = Duration::from_secs(2);
 
-/// Ollama answers one model at a time. A model's digest changes when the model does, so an
-/// answer stays valid for as long as the digest is the same.
-static OLLAMA_ANSWERS: LazyLock<Mutex<HashMap<(String, String), bool>>> =
+/// What Ollama said about a model, by name and digest. A model's digest changes when the model
+/// does. `None` means that this version of Ollama does not say.
+static OLLAMA_ANSWERS: LazyLock<Mutex<HashMap<(String, String), Option<bool>>>> =
     LazyLock::new(Default::default);
 
 #[derive(Debug, Default, Deserialize)]
@@ -37,9 +38,27 @@ struct LmStudioModel {
     kind: String,
 }
 
+/// One entry of Ollama's `/api/tags`.
+#[derive(Debug, Default, Deserialize)]
+pub struct OllamaModel {
+    pub name: String,
+    #[serde(default)]
+    digest: Option<String>,
+    /// Newer versions say it right here. Older ones only in `/api/show`.
+    #[serde(default)]
+    capabilities: Option<Vec<String>>,
+    /// Set for models that run on another computer, such as Ollama's cloud models.
+    #[serde(default)]
+    remote_host: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct OllamaShow {
     capabilities: Option<Vec<String>>,
+}
+
+fn ollama_can_chat(capabilities: &[String]) -> bool {
+    capabilities.iter().any(|name| name == "completion")
 }
 
 fn lmstudio_can_chat(list: LmStudioModels) -> CanChat {
@@ -71,42 +90,57 @@ pub async fn lmstudio(client: &reqwest::Client, endpoint: &str) -> CanChat {
     answer
 }
 
-/// `models` holds each model's name and digest.
-pub async fn ollama(
-    client: &reqwest::Client,
-    endpoint: &str,
-    models: &[(String, String)],
-) -> CanChat {
+/// Asks only about models that the list says nothing about, and never about remote ones:
+/// Ollama would pass that question on to the internet.
+pub async fn ollama(client: &reqwest::Client, endpoint: &str, models: &[OllamaModel]) -> CanChat {
     let mut answer = CanChat::new();
+    let deadline = Instant::now() + TIMEOUT;
     for model in models {
+        if let Some(capabilities) = &model.capabilities {
+            answer.insert(model.name.clone(), ollama_can_chat(capabilities));
+            continue;
+        }
+        if model
+            .remote_host
+            .as_deref()
+            .is_some_and(|host| !host.is_empty())
+        {
+            continue;
+        }
+        let key = (model.name.clone(), model.digest.clone().unwrap_or_default());
         let known = OLLAMA_ANSWERS
             .lock()
             .ok()
-            .and_then(|answers| answers.get(model).copied());
-        if let Some(can_chat) = known {
-            answer.insert(model.0.clone(), can_chat);
-            continue;
-        }
-        let Ok(response) = client
-            .post(format!("{endpoint}/api/show"))
-            .json(&serde_json::json!({ "model": model.0 }))
-            .timeout(TIMEOUT)
-            .send()
-            .await
-        else {
-            // The server stopped answering. The next check asks again.
-            break;
+            .and_then(|answers| answers.get(&key).copied());
+        let can_chat = match known {
+            Some(can_chat) => can_chat,
+            None => {
+                // One stuck model must not hold up the others, nor all of them the list.
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    continue;
+                }
+                let Ok(response) = client
+                    .post(format!("{endpoint}/api/show"))
+                    .json(&serde_json::json!({ "model": model.name }))
+                    .timeout(left.min(ONE_ANSWER))
+                    .send()
+                    .await
+                else {
+                    continue;
+                };
+                let Ok(show) = response.json::<OllamaShow>().await else {
+                    continue;
+                };
+                let can_chat = show.capabilities.as_deref().map(ollama_can_chat);
+                if let Ok(mut answers) = OLLAMA_ANSWERS.lock() {
+                    answers.insert(key, can_chat);
+                }
+                can_chat
+            }
         };
-        let Ok(OllamaShow {
-            capabilities: Some(capabilities),
-        }) = response.json::<OllamaShow>().await
-        else {
-            continue;
-        };
-        let can_chat = capabilities.iter().any(|name| name == "completion");
-        answer.insert(model.0.clone(), can_chat);
-        if let Ok(mut answers) = OLLAMA_ANSWERS.lock() {
-            answers.insert(model.clone(), can_chat);
+        if let Some(can_chat) = can_chat {
+            answer.insert(model.name.clone(), can_chat);
         }
     }
     answer
@@ -145,5 +179,7 @@ mod tests {
         assert!(parse(r#"{"error":"Unexpected endpoint"}"#).is_empty());
         let show: OllamaShow = serde_json::from_str(r#"{"template":"x"}"#).unwrap();
         assert!(show.capabilities.is_none());
+        let old: OllamaModel = serde_json::from_str(r#"{"name":"m","digest":null}"#).unwrap();
+        assert!(old.capabilities.is_none() && old.remote_host.is_none());
     }
 }

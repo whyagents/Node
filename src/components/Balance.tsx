@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { Info, Item } from "./layout/Details";
+import { Details, Item } from "./layout/Details";
 import { balanceParts, CREDIT_RATE, formatBalance } from "@/lib/balance";
 
 // How long "+$0.00004" stays before the pill shows the day's total again.
@@ -10,7 +10,8 @@ const GAIN_MS = 2400;
 const onScreen = () => !document.hidden;
 
 // Credits that arrived just now. Reading the ledger for the first time is not a gain.
-function useGain(credits: number | null) {
+// Kept above the balance, which changes its place when a review starts or ends.
+export function useGain(credits: number | null) {
   const last = useRef(credits);
   const [gain, setGain] = useState({ credits: 0, count: 0 });
   useEffect(() => {
@@ -62,14 +63,18 @@ interface BalanceProps {
   // Verified credits. Null until the ledger is read, so nobody sees a false zero.
   credits: number | null;
   today: number;
-  // Among the controls at the top, while a percentage has the main place.
+  gain: ReturnType<typeof useGain>;
+  open: boolean;
+  onOpen: () => void;
+  // Tells the open panel where the balance is now.
+  place: (button: HTMLButtonElement | null) => void;
+  // Among the controls at the top, while a review's percentage has the main place.
   small?: boolean;
   // Leaves more room for a long headline.
   tight?: boolean;
 }
 
-export function Balance({ credits, today, small, tight }: BalanceProps) {
-  const gain = useGain(credits);
+export function Balance({ credits, today, gain, open, onOpen, place, small, tight }: BalanceProps) {
   const earning = gain.credits > 0;
   const chip = earning && (
     <span className="gain" key={gain.count}>
@@ -84,37 +89,48 @@ export function Balance({ credits, today, small, tight }: BalanceProps) {
         ? ["first", "First credits land here"]
         : today > 0
           ? ["up", `+${formatBalance(today)} today`]
-          : ["", "No new credits yet today"];
+          : ["", "Nothing earned yet today"];
   return (
-    <Info
+    <button
+      type="button"
+      ref={place}
       className={(small ? "purse" : "balance") + (tight ? " tight" : "") + (earning ? " earning" : "")}
-      label="Balance"
-      spoken={credits === null ? "Balance, not loaded yet" : `Balance ${formatBalance(credits)}`}
-      trigger={
-        small ? (
-          <>
-            <span className="label">Balance</span>
-            {amount}
-            {chip}
-          </>
-        ) : (
-          <>
-            <span className="field">
-              Balance <ChevronRight size={14} />
-            </span>
-            {amount}
-            <span className={"today " + tone}>
-              <span>{note}</span>
-              {chip}
-            </span>
-          </>
-        )
-      }
+      title="Balance"
+      aria-label={`Balance${credits === null ? "" : " " + formatBalance(credits)}. ${note}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={onOpen}
     >
+      <span className="field">
+        Balance {!small && <ChevronRight size={14} />}
+      </span>
+      {amount}
+      {small ? (
+        chip
+      ) : (
+        <span className={"today " + tone}>
+          <span>{note}</span>
+          {chip}
+        </span>
+      )}
+    </button>
+  );
+}
+
+interface BalancePanelProps {
+  credits: number | null;
+  today: number;
+  anchor: HTMLElement;
+  onDismiss: () => void;
+}
+
+export function BalancePanel({ credits, today, anchor, onDismiss }: BalancePanelProps) {
+  return (
+    <Details label="Balance" anchor={anchor} onDismiss={onDismiss}>
       <Item name="Verified credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
       {credits !== null && <Item name="Earned today">{today.toLocaleString()}</Item>}
       <Item name="Rate">{CREDIT_RATE}</Item>
       <p>Credits can’t be redeemed yet. Final redeem ratio subject to change.</p>
-    </Info>
+    </Details>
   );
 }

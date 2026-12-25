@@ -95,22 +95,16 @@ pub fn run() {
     }
 
     let store = AtpStore::open_default().expect("failed to initialize ATP database");
-    let builder = tauri::Builder::default()
+    tauri::Builder::default()
         .manage(P2pState::default())
         .manage(store)
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             setup_tray(app)?;
             #[cfg(target_os = "macos")]
-            launch::show_later(app.handle());
+            hide_blank_page(app)?;
             Ok(())
-        });
-    #[allow(unused_mut)]
-    let mut context = tauri::generate_context!();
-    #[cfg(target_os = "macos")]
-    let builder = launch::hide_until_loaded(builder, &mut context);
-
-    builder
+        })
         .invoke_handler(tauri::generate_handler![
             start_node,
             get_network_info,
@@ -148,48 +142,24 @@ pub fn run() {
             approve_result,
             migrate_legacy_jobs
         ])
-        .run(context)
+        .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
-/// macOS paints a new window white until its page is drawn, which flashes on a dark screen.
-/// The window therefore appears once the page has loaded.
+/// Until a page is drawn, macOS shows the web view's own white background, which flashes on a dark
+/// screen. Without it the window's background colour shows through. Nothing else changes: the
+/// page paints its own background over it.
 #[cfg(target_os = "macos")]
-mod launch {
-    use std::{sync::Once, thread, time::Duration};
-    use tauri::{webview::PageLoadEvent, AppHandle, Builder, Context, Manager, Wry};
-
-    static SHOWN: Once = Once::new();
-
-    fn show(app: &AppHandle) {
-        SHOWN.call_once(|| {
-            for window in app.webview_windows().values() {
-                if let Err(error) = window.show() {
-                    eprintln!("[WINDOW] could not show the window: {error}");
-                }
-            }
-        });
-    }
-
-    pub fn hide_until_loaded(builder: Builder<Wry>, context: &mut Context) -> Builder<Wry> {
-        for window in &mut context.config_mut().app.windows {
-            window.visible = false;
-            // Has no effect on that flash here, and would darken the edge of a light page.
-            window.background_color = None;
+fn hide_blank_page(app: &tauri::App) -> tauri::Result<()> {
+    use objc2::{msg_send, runtime::AnyObject, sel};
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    window.with_webview(|webview| unsafe {
+        let view = &*webview.inner().cast::<AnyObject>();
+        let known: bool = msg_send![view, respondsToSelector: sel!(_setDrawsBackground:)];
+        if known {
+            let _: () = msg_send![view, _setDrawsBackground: false];
         }
-        builder.on_page_load(|webview, page| {
-            if page.event() == PageLoadEvent::Finished {
-                show(webview.app_handle());
-            }
-        })
-    }
-
-    /// Shows the window anyway if the page never reports that it has loaded.
-    pub fn show_later(app: &AppHandle) {
-        let app = app.clone();
-        thread::spawn(move || {
-            thread::sleep(Duration::from_secs(3));
-            show(&app);
-        });
-    }
+    })
 }

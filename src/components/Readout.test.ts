@@ -34,8 +34,9 @@ describe("Node window status", () => {
   });
   it("shows a pending network check separately from a local review", () => {
     const status = readoutFor({ ...online, verified: 3, total: 4, waiting: 1, progress: 75 });
-    expect(status.progressLabel).toBe("Network receipts verified");
+    expect(status.receipts).toBe(true);
     expect(status.text).toContain("3 of 4");
+    expect(readoutFor({ ...online, reviewing: true }).receipts).toBeUndefined();
   });
   it("distinguishes missing models and idle workers from active reviews", () => {
     const worker = { ...online, worker: true };
@@ -62,8 +63,12 @@ describe("Node window status", () => {
   it("does not call the worker off for someone who only checks receipts", () => {
     expect(readoutFor({ ...online, returning: true }).title).toBe("Checks up to date");
   });
-  it("never shows 100% while receipts are still waiting", () => {
-    expect(readoutFor({ ...online, verified: 4538, total: 4550, waiting: 12, progress: 100 }).percent).toBe(99);
+  it("leaves the balance in its place while receipts are checked", () => {
+    const checking = readoutFor({ ...online, verified: 4538, total: 4550, waiting: 12, progress: 100 });
+    expect(checking.title).toBe("Checking receipts");
+    expect(checking.text).toBe("4,538 of 4,550 network receipts verified");
+    expect(checking.receipts).toBe(true);
+    expect(checking.percent).toBeUndefined();
   });
   it("counts today's checks from the credit records", () => {
     const now = new Date(2026, 11, 21, 18);

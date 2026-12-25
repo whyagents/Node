@@ -1,10 +1,21 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
-// What the native dialog does by itself: focus moves in and back, Escape and a click outside close it.
+// What the native dialog does by itself: focus moves in, stays in and moves back, and Escape or
+// a click outside closes it.
 function openPlain(dialog: HTMLElement, onDismiss: () => void) {
   const before = document.activeElement as HTMLElement | null;
-  const onKey = (event: KeyboardEvent) => event.key === "Escape" && onDismiss();
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape") return onDismiss();
+    if (event.key !== "Tab") return;
+    const stops = [...dialog.querySelectorAll<HTMLElement>("button, a[href], summary, select, input")].filter(
+      (stop) => !stop.matches(":disabled") && stop.getClientRects().length > 0,
+    );
+    const at = stops.indexOf(document.activeElement as HTMLElement);
+    const next = event.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at + 1) % stops.length;
+    event.preventDefault();
+    stops[next]?.focus();
+  };
   const onPress = (event: MouseEvent) => {
     if (dialog.contains(event.target as Node)) return;
     event.preventDefault();
@@ -14,6 +25,7 @@ function openPlain(dialog: HTMLElement, onDismiss: () => void) {
   dialog.classList.add("plain");
   dialog.setAttribute("open", "");
   dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
   dialog.querySelector<HTMLElement>("button")?.focus();
   window.addEventListener("keydown", onKey);
   document.addEventListener("click", onPress, true);
@@ -55,6 +67,8 @@ export function Details({ label, children, onDismiss, anchor }: DialogProps) {
       observer.disconnect();
       if (closePlain) closePlain();
       else dialog.close();
+      // The button that opened the panel may have made way for another one.
+      if (document.activeElement === document.body) anchor?.focus();
     };
   }, [anchor]);
   return (
@@ -92,12 +106,9 @@ export function Info({
   label,
   className,
   trigger,
-  spoken,
   children,
 }: {
   label: string;
-  // For screen readers, where the trigger's own text would be hard to follow.
-  spoken?: string;
   className: string;
   trigger: ReactNode;
   children: ReactNode;
@@ -111,7 +122,7 @@ export function Info({
         title={label}
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
-        aria-label={spoken ?? (className === "icon" ? label : undefined)}
+        aria-label={className === "icon" ? label : undefined}
         onClick={(e) => setAnchor(e.currentTarget)}
       >
         {trigger}

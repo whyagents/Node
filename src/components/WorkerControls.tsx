@@ -130,7 +130,13 @@ export function WorkerControls(props: Props) {
                 ))}
               </div>
             ) : (
-              <select aria-label="Local model" value={model} onChange={(e) => onModel(e.target.value)}>
+              <select aria-label="Local model" value={missing ? "" : model} onChange={(e) => onModel(e.target.value)}>
+                {/* A line of its own, so that picking the stand-in itself is a change too. */}
+                {missing && (
+                  <option value="" disabled>
+                    {model} (standing in for {missing})
+                  </option>
+                )}
                 {models.map((name) => (
                   <option value={name} key={name}>
                     {name}

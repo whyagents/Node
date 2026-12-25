@@ -39,7 +39,7 @@ export function readModelChoice(open: OpenStorage, providers: readonly string[])
       const model = saved.models?.[provider];
       if (typeof model === "string" && model) models[provider] = model;
     }
-    return { provider: saved.provider, models };
+    return models[saved.provider] ? { provider: saved.provider, models } : null;
   } catch {
     return null;
   }
@@ -49,9 +49,9 @@ export function saveModelChoice(
   open: OpenStorage,
   current: ModelChoice | null,
   provider: string,
-  model?: string,
+  model: string,
 ): ModelChoice {
-  const next = { provider, models: { ...current?.models, ...(model ? { [provider]: model } : {}) } };
+  const next = { provider, models: { ...current?.models, [provider]: model } };
   try {
     open().setItem(CHOICE_KEY, JSON.stringify(next));
   } catch {

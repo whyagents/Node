@@ -1,6 +1,5 @@
 import { memo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { Balance } from "./Balance";
 import { Info } from "./layout/Details";
 import { CREDIT_RATE } from "@/lib/balance";
 import type { CreditAllocation, NodeStatus } from "@/types";
@@ -123,8 +122,7 @@ export function readoutFor(s: ReadoutState) {
       phase: "Automatic checks on",
       title: "Checking receipts",
       text: s.verified.toLocaleString() + " of " + s.total.toLocaleString() + " network receipts verified",
-      percent: Math.min(s.progress, 99),
-      progressLabel: "Network receipts verified",
+      receipts: true,
     };
   }
   if (!s.checks && s.participated)
@@ -182,16 +180,17 @@ const Scale = memo(function Scale({ value, label }: { value: number; label: stri
 
 interface ReadoutProps {
   state: ReadoutState;
-  credits: number | null;
-  creditsToday: number;
+  // The balance, unless a review's percentage has its place.
+  balance: (tight: boolean) => ReactNode;
+  rated: boolean;
   details: ReactNode;
 }
 
 // Headlines longer than this need the room that a full-size balance takes.
 const LONG_TITLE = 18;
 
-export function Readout({ state, credits, creditsToday, details }: ReadoutProps) {
-  const { phase, title, text, percent, progressLabel } = readoutFor(state);
+export function Readout({ state, balance, rated, details }: ReadoutProps) {
+  const { phase, title, text, percent, progressLabel, receipts } = readoutFor(state);
   const progress = percent == null ? null : Math.max(0, Math.min(100, Math.round(percent)));
   return (
     <section className={"display" + (progress === null ? " standby" : "")} aria-label="Live status">
@@ -208,12 +207,12 @@ export function Readout({ state, credits, creditsToday, details }: ReadoutProps)
             {phase}
           </div>
           <h1 title={title}>{title}</h1>
-          {progress === null ? (
+          {progress === null && !receipts ? (
             <p className="intro">{text}</p>
           ) : (
             <Info
               className="path"
-              label={state.reviewing || state.finished ? "Review details" : "Receipt checks"}
+              label={receipts ? "Receipt checks" : "Review details"}
               trigger={
                 <>
                   <span>{text}</span>
@@ -226,7 +225,7 @@ export function Readout({ state, credits, creditsToday, details }: ReadoutProps)
           )}
         </div>
         {progress === null ? (
-          <Balance credits={credits} today={creditsToday} tight={title.length > LONG_TITLE} />
+          balance(title.length > LONG_TITLE)
         ) : (
           <div className="percentage" aria-hidden="true">
             {progress}
@@ -235,7 +234,7 @@ export function Readout({ state, credits, creditsToday, details }: ReadoutProps)
         )}
       </div>
       {progress !== null && <Scale value={progress} label={progressLabel!} />}
-      {credits !== null && (
+      {rated && (
         <small className="fine-print">*{CREDIT_RATE}. Final redeem ratio subject to change.</small>
       )}
     </section>

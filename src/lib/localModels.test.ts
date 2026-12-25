@@ -80,16 +80,20 @@ describe("the chosen model", () => {
       provider: "ollama",
       models: { lmstudio: "lm-b", ollama: "ol-c" },
     });
-    saveModelChoice(storage, choice, "lmstudio");
-    expect(readModelChoice(storage, PROVIDERS)?.models.lmstudio).toBe("lm-b");
+    saveModelChoice(storage, choice, "lmstudio", "lm-a");
+    expect(readModelChoice(storage, PROVIDERS)).toEqual({
+      provider: "lmstudio",
+      models: { lmstudio: "lm-a", ollama: "ol-c" },
+    });
   });
   it("ignores missing, damaged or unknown saved values", () => {
     for (const value of [undefined, "", "{", "null", "7", "[]", '{"provider":"other"}'])
       expect(readModelChoice(memory(value), PROVIDERS)).toBeNull();
-    expect(readModelChoice(memory('{"provider":"ollama","models":{"ollama":5}}'), PROVIDERS)).toEqual({
-      provider: "ollama",
-      models: {},
-    });
+  });
+  it("treats a provider without a model as no choice", () => {
+    const read = (value: string) => readModelChoice(memory(value), PROVIDERS);
+    expect(read('{"provider":"ollama","models":{"ollama":5}}')).toBeNull();
+    expect(read('{"provider":"ollama","models":{"lmstudio":"lm-b"}}')).toBeNull();
   });
   it("keeps working when storage cannot be opened", () => {
     const broken = () => {

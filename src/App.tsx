@@ -9,7 +9,7 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
-import { Balance } from "@/components/Balance";
+import { Balance, BalancePanel, useGain } from "@/components/Balance";
 import { checksToday, creditsToday, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
@@ -396,7 +396,7 @@ function AppContent() {
   const discoveryRequest = useRef(0);
   const discoveryFloor = useRef(0);
   const switchingProvider = useRef(false);
-  // Until a model turns up or someone chooses a provider, look at every provider.
+  // Until a model turns up or someone picks a provider, look at every provider.
   const searchAllProviders = useRef(!savedChoice);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
@@ -618,10 +618,12 @@ function AppContent() {
     if (allowProviderFallback && listing.models.length === 0) {
       for (const fallbackProvider of RUNTIME_PROVIDER_OPTIONS.filter((candidate) => candidate !== provider)) {
         const fallbackListing = await p2p.listLocalModelModels(fallbackProvider);
-        if (fallbackListing.models.length === 0) continue;
+        // Without a usable model anywhere, a provider that at least has some can say what is wrong.
+        const explains = !!fallbackListing.unusable?.length && !listing.unusable?.length;
+        if (fallbackListing.models.length === 0 && !explains) continue;
         selectedProvider = fallbackProvider;
         listing = fallbackListing;
-        break;
+        if (fallbackListing.models.length > 0) break;
       }
     }
     if (request < discoveryFloor.current) return listing;
@@ -638,13 +640,13 @@ function AppContent() {
     setRuntimeModels(listing.models);
     const saved = modelChoice.current?.models[selectedProvider];
     setRuntimeModel((current) => pickModel(listing.models, saved, current));
-    if (selectedProvider !== provider) {
+    if (selectedProvider !== provider && listing.models.length > 0) {
       pushAutoPulse(`Using ${listing.providerLabel}`, "info");
     }
     return listing;
   }
 
-  function chooseModel(provider: string, model?: string) {
+  function chooseModel(provider: string, model: string) {
     searchAllProviders.current = false;
     modelChoice.current = saveModelChoice(() => window.localStorage, modelChoice.current, provider, model);
     setShownChoice(modelChoice.current);
@@ -1521,6 +1523,13 @@ function AppContent() {
   const missingModel = runtimeModel && chosenModel && chosenModel !== runtimeModel ? chosenModel : "";
 
   const credits = networkSummary ? creditSummary.total : null;
+  const gain = useGain(credits);
+  const [balanceOpen, setBalanceOpen] = useState(false);
+  const [balancePlace, setBalancePlace] = useState<HTMLButtonElement | null>(null);
+  const balance = (look: { small?: boolean; tight?: boolean }) => (
+    <Balance credits={credits} today={earnedToday} gain={gain} open={balanceOpen} onOpen={() => setBalanceOpen(true)}
+      place={setBalancePlace} {...look} />
+  );
   const readout: ReadoutState = {
     native, status: nodeStatus, offline: link === "offline", worker: workModeEnabled, checks,
     participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
@@ -1539,8 +1548,8 @@ function AppContent() {
   return (
     <main className="node">
       <TitleBar network={network} activity={activity} link={link}
-        balance={readoutFor(readout).percent == null ? null : <Balance credits={credits} today={earnedToday} small />} />
-      <Readout state={readout} credits={credits} creditsToday={earnedToday} details={reviewing ? <>
+        balance={readoutFor(readout).percent == null ? null : balance({ small: true })} />
+      <Readout state={readout} balance={tight => balance({ tight })} rated={credits !== null} details={reviewing ? <>
         <Item name="Phase">{latestRuntimeProgress?.phase}</Item>
         {active && campaignDetails}
       </> : <>
@@ -1558,7 +1567,8 @@ function AppContent() {
           setRuntimeModel(model);
         }}
         onProvider={provider => {
-          chooseModel(provider);
+          // Looking at another provider is not a choice yet. That takes a model.
+          searchAllProviders.current = false;
           discoveryFloor.current = discoveryRequest.current + 1;
           switchingProvider.current = true;
           setRuntimeStatus(null);
@@ -1571,18 +1581,18 @@ function AppContent() {
         <section className="stats" aria-label="Node metrics">
           <Info className="stat" label={reviewing ? "Model speed" : "Checks today"} trigger={<>
             <span className="field">{reviewing ? "Speed" : "Checks today"}</span>
-            <span className="measure">{reviewing ? <>{currentTokensPerSecond.toFixed(1)}<small>tok/s</small></> : checks.toLocaleString()}</span>
+            <span className="measure">{reviewing ? <>{currentTokensPerSecond.toFixed(1)}<small>tok/s</small></> : credits === null ? "—" : checks.toLocaleString()}</span>
           </>}>
             {reviewing ? <p>Tokens per second measures how quickly the local model generates text. The last reported speed stays visible after a run.</p>
-              : <p>This computer has checked {checks.toLocaleString()} receipts today. Automatic verification stays on when the AI worker is off.</p>}
+              : <p>{credits === null ? "Not loaded yet." : `This computer has checked ${checks.toLocaleString()} receipt${checks === 1 ? "" : "s"} today.`} Automatic verification stays on when the AI worker is off.</p>}
           </Info>
           <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("verified")}>
             <span className="field">Verified credits <ChevronRight size={15}/></span>
-            <span className="measure">{creditSummary.total.toLocaleString()}</span>
+            <span className="measure">{credits === null ? "—" : credits.toLocaleString()}</span>
           </button>
           <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("pending")}>
             <span className="field">Pending credits <ChevronRight size={15}/></span>
-            <span className="measure">{formatCreditAmount(projectedPendingCredits)}</span>
+            <span className="measure">{credits === null ? "—" : formatCreditAmount(projectedPendingCredits)}</span>
           </button>
           <Info className="stat" label="Connected peers" trigger={<>
             <span className="field">Peers</span>
@@ -1593,6 +1603,9 @@ function AppContent() {
         </section>
       </WorkerControls>
 
+      {balanceOpen && balancePlace && (
+        <BalancePanel credits={credits} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
+      )}
       {receiptInspectorMode && (
         <Details label="Receipt inspector" onDismiss={closeInspector}>
           <ReceiptInspector
@@ -1601,7 +1614,7 @@ function AppContent() {
             onClose={closeInspector}
             onModeChange={setReceiptInspectorMode}
             snapshots={campaignSnapshots}
-            summary={receiptInspectorMode === "verified"
+            summary={credits === null ? "Not loaded yet." : receiptInspectorMode === "verified"
               ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and can’t be redeemed yet.`
               : `Estimated pending credits: ${formatCreditAmount(networkProgress.pendingGrossCredits)} awaiting verification + ${pendingReceiptMeter} in progress − ${formatCreditAmount(networkProgress.pendingPenaltyCredits)} in deductions.`}
           />

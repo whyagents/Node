@@ -199,14 +199,7 @@ struct OpenAiModel {
 
 #[derive(Debug, Deserialize)]
 struct OllamaTagsResponse {
-    models: Vec<OllamaModel>,
-}
-
-#[derive(Debug, Deserialize)]
-struct OllamaModel {
-    name: String,
-    #[serde(default)]
-    digest: String,
+    models: Vec<model_kinds::OllamaModel>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -635,13 +628,9 @@ async fn list_ollama_models(endpoint: &str) -> Result<(Vec<String>, CanChat), St
         .json::<OllamaTagsResponse>()
         .await
         .map_err(|error| format!("Ollama tags response was not valid JSON. {error}"))?;
-    let models: Vec<_> = body
-        .models
-        .into_iter()
-        .map(|model| (model.name, model.digest))
-        .collect();
-    let can_chat = model_kinds::ollama(&client, endpoint, &models).await;
-    Ok((models.into_iter().map(|model| model.0).collect(), can_chat))
+    let can_chat = model_kinds::ollama(&client, endpoint, &body.models).await;
+    let models = body.models.into_iter().map(|model| model.name).collect();
+    Ok((models, can_chat))
 }
 
 async fn run_openai_compatible_chat(
