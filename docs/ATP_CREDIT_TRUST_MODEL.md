@@ -55,7 +55,8 @@ Submitted, awaiting independent verifier
 Verified ATP is still not a token, escrow balance, payout claim, or globally
 canonical chain balance. Each node keeps local SQLite state. CYPHES can verify
 receipt integrity and reject obvious local tampering, but there is not yet a
-distributed consensus mechanism or on-chain settlement contract.
+distributed consensus mechanism or on-chain settlement contract. The dollar balance
+in the app is a display of this node's own verified credits at a provisional ratio.
 
 The next settlement milestone is a chain adapter that binds ATP identity,
 receipt hashes, verifier policy, and credit issuance rules to a public state

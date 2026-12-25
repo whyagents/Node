@@ -1,6 +1,6 @@
 [package]
 name = "cyphes-desktop"
-version = "0.17.12"
+version = "0.17.13"
 description = "WHY. Node for independently verifiable AI work receipts"
 authors = ["CYPHES-ATP"]
 edition = "2021"

@@ -207,8 +207,11 @@ but it does not integrate with external submission portals or direct protocol
 payout systems yet.
 
 Confirmed findings can later receive bonus allocation or split logic through a
-settlement adapter, but v0.6.2 only records the placeholder. No UI should imply
-that ATP Credits are redeemable payouts.
+settlement adapter, but v0.6.2 only records the placeholder. Since v0.17.13 the
+app shows verified credits as a balance at 1 credit = $0.00001. That is a display
+ratio, not a payout: credits can't be redeemed until a settlement adapter exists,
+and the final redeem ratio is subject to change. Any screen that shows the balance
+must say so.
 
 ## Final Report Bundle
 

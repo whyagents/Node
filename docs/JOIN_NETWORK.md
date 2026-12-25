@@ -6,7 +6,8 @@ CYPHES nodes can connect in three real ways:
 
 1. automatic mDNS discovery on one LAN;
 2. automatic libp2p Rendezvous discovery through a configured internet relay;
-3. direct or relayed multiaddress dialing as a fallback.
+3. direct or relayed multiaddress dialing as a fallback, without a screen for it
+   in the desktop app.
 
 There is no central work-order database. Each participant verifies signed ATP
 messages and commits its own SQLite event chain.
@@ -88,8 +89,7 @@ The node reserves and advertises a circuit address:
 ```
 
 Both nodes register signed circuit addresses in the same rendezvous namespace
-and discover each other automatically. Manual address entry remains available
-if rendezvous is unavailable. The nodes authenticate each other end to end.
+and discover each other automatically. The nodes authenticate each other end to end.
 The relay sees transport metadata and encrypted bytes but cannot create valid
 ATP events.
 
@@ -113,18 +113,20 @@ This provisions an always-on TCP relay/rendezvous node with a persistent
 identity, verifies automatic discovery, and prepares the default manifest.
 The script does not commit the manifest for you.
 
-## Complete One Audit
+## Complete One Review
 
-1. Requester posts a public GitHub repository.
-2. Worker selects **Offer to audit**.
-3. Requester selects **Select worker**.
-4. Requester selects **Issue context lease**.
-5. Worker selects **Run ATP worker**.
-6. Requester waits for the signed result and selects
-   **Approve verified result**.
-7. Worker automatically emits `ATTEST`.
-8. Both nodes show `ATTESTED` and export a receipt under
-   `~/.cyphes/receipts/<transaction-id>/`.
+1. Open WHY. Node on both computers. Each shows at least one peer. Open the
+   connection status to see the peer's ID and your own.
+2. On the first computer, load a chat model in LM Studio or Ollama. Press
+   **Set up worker**, choose the model and press **Start worker**.
+3. The worker claims open work, or creates a review of a project from the
+   Guardian Index, and runs it on your model. The screen shows its progress.
+4. When the review is done, the worker signs a contribution and sends it to the
+   network.
+5. The second computer checks the signed contribution automatically and returns a
+   signed verification. It needs no model.
+6. **Verified credits** rises on the first computer. Select it to inspect the
+   receipt.
 
 Verified ATP is not a token transfer or payout. The current repository-audit
 contract settles at zero value; v0.6.2 derives displayed earned credits only
@@ -132,6 +134,9 @@ from signed contributions that receive accepted verifier receipts from an
 independent ATP identity.
 
 ## State Meaning
+
+These states belong to the direct repository-audit contract used by the ATP-L1
+fixtures. The desktop window does not show them.
 
 | State | Meaning |
 | --- | --- |

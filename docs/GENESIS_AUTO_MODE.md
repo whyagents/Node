@@ -23,10 +23,10 @@ Guardian Index v2
 
 ## What Runs By Default
 
-- **Auto Verifier** accepts pending signed contributions only for campaigns
-  requested by this same local identity and only when the worker is a different
-  ATP identity. Self-verification can test the local loop, but it cannot mint
-  Verified ATP.
+- **Auto Verifier** checks pending signed contributions from other ATP
+  identities, whichever node requested the campaign, and accepts those whose
+  signatures and receipts are valid. It does not run the review again. A node
+  never verifies its own work, so self-verification cannot mint Verified ATP.
 - **Peer sync** keeps campaigns, claims, contributions, and verification
   receipts moving while the node is online.
 
@@ -37,7 +37,8 @@ Guardian Index v2
   the receipt back to the requester.
 - **Quest Seeder** watches `protocol/targets/guardian-target-index.json`,
   resolves targets to pinned commits, and creates a signed campaign only when
-  the same target/path/commit is not already covered locally.
+  the same target/path/commit is not already covered locally. Since v0.17.13 it
+  waits while no local model that can review code is available.
 
 The runtime limit remains enforced by Rust for autonomous worker runs. If a local
 model exceeds the limit, CYPHES does not create a signed contribution.
@@ -77,10 +78,11 @@ remaining gateway work is cache limits, metrics, and per-node quotas.
 
 ## Guardian Index v2
 
-The bundled index contains 165 structured public coverage targets. Each target
+The bundled index contains 280 structured public coverage targets. Each target
 includes:
 
-- source signals: `manual-curated`, `github`, and `defillama`;
+- source signals such as `manual-curated`, `github`, `defillama`,
+  `bounty-guided`, `program-linked`, `immunefi`, and `cantina`;
 - protocol, category, chains, static TVL/risk-rank seed;
 - GitHub repository URLs and focused paths;
 - protocol docs/security references when known;
@@ -118,6 +120,9 @@ CYPHES shows two credit states:
 - **Verified ATP** is receipt-derived. It increases only after a signed
   verifier result from a different ATP identity accepts a signed contribution
   and issues a deterministic credit allocation.
+
+The app shows Verified ATP as a dollar balance at 1 credit = $0.00001. Credits
+can't be redeemed yet, and the final redeem ratio is subject to change.
 
 Credits are local, off-chain, receipt-backed accounting. They are not an
 ERC-20, escrow balance, payout claim, or transferable token in this release.
