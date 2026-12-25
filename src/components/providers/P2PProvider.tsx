@@ -18,6 +18,16 @@ export function P2PProvider({ children }: P2PProviderProps) {
   const setNodeError = useCyphesStore((state) => state.setNodeError);
   const setNotice = useCyphesStore((state) => state.setNotice);
 
+  // Once the node has started, a failed screen refresh is not a connection error:
+  // the node keeps working and nothing would ever clear the error again.
+  function reportFailure(error: unknown) {
+    if (useCyphesStore.getState().nodeStatus === "online") {
+      setNotice(`Could not refresh the screen: ${String(error)}`);
+    } else {
+      setNodeError(String(error));
+    }
+  }
+
   useEffect(() => {
     let disposed = false;
     let cleanup: Array<() => void> = [];
@@ -36,7 +46,7 @@ export function P2PProvider({ children }: P2PProviderProps) {
         dashboardRefreshInflight = true;
         p2p.refreshNetworkDashboard()
           .catch((error) => {
-            if (!disposed) setNodeError(String(error));
+            if (!disposed) reportFailure(error);
           })
           .finally(() => {
             dashboardRefreshInflight = false;
@@ -158,7 +168,7 @@ export function P2PProvider({ children }: P2PProviderProps) {
     }
 
     initialize().catch((error) => {
-      setNodeError(String(error));
+      reportFailure(error);
     });
 
     const peerTimer = window.setInterval(() => {

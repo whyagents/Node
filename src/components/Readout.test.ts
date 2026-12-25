@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import type { CreditAllocation } from "@/types";
+import { checksToday, readoutFor, type ReadoutState } from "./Readout";
+
+const online: ReadoutState = {
+  native: true,
+  status: "online",
+  offline: false,
+  checks: 0,
+  worker: false,
+  hasModel: false,
+  reviewing: false,
+  finished: false,
+  progress: 0,
+  verified: 0,
+  total: 0,
+  waiting: 0,
+  participated: false,
+  returning: false,
+};
+
+describe("Node window status", () => {
+  it("does not claim a connection in a browser or while connecting", () => {
+    expect(readoutFor({ ...online, native: false }).phase).toBe("Browser preview");
+    expect(readoutFor({ ...online, status: "starting" }).phase).toBe("Connecting");
+    expect(readoutFor({ ...online, status: "error" }).phase).toBe("Connection error");
+  });
+  it("starts in automatic verification without requiring a model", () => {
+    expect(readoutFor(online).title).toBe("Welcome to WHY.");
+    expect(readoutFor({ ...online, checks: 1 }).text).toContain("1 receipt today");
+  });
+  it("shows a pending network check separately from a local review", () => {
+    const status = readoutFor({ ...online, verified: 3, total: 4, waiting: 1, progress: 75 });
+    expect(status.progressLabel).toBe("Network receipts verified");
+    expect(status.text).toContain("3 of 4");
+  });
+  it("distinguishes missing models and idle workers from active reviews", () => {
+    const worker = { ...online, worker: true };
+    expect(readoutFor(worker).title).toBe("Choose a model");
+    expect(readoutFor({ ...worker, hasModel: true }).title).toBe("Waiting for work");
+    expect(readoutFor({ ...worker, reviewing: true, progress: 67 }).percent).toBe(67);
+  });
+  it("keeps the current review visible until the worker finishes", () => {
+    expect(readoutFor({ ...online, reviewing: true }).phase).toBe("Finishing review");
+    expect(readoutFor({ ...online, participated: true }).title).toBe("Worker off");
+  });
+  it("says so when the network cannot be reached, but keeps a running review on screen", () => {
+    expect(readoutFor({ ...online, offline: true }).phase).toBe("Offline");
+    expect(readoutFor({ ...online, offline: true, worker: true, reviewing: true }).phase).toBe("Reviewing code");
+  });
+  it("does not call the worker off for someone who only checks receipts", () => {
+    expect(readoutFor({ ...online, returning: true }).title).toBe("Checks up to date");
+  });
+  it("never shows 100% while receipts are still waiting", () => {
+    expect(readoutFor({ ...online, verified: 4538, total: 4550, waiting: 12, progress: 100 }).percent).toBe(99);
+  });
+  it("counts today's checks from the credit records", () => {
+    const now = new Date(2026, 11, 21, 18);
+    const credit = (verification: number, issuedAt?: Date) =>
+      ({ buckets: { participation: 0, verification, coverage: 0, finding: 0, bonusAllocationPlaceholder: 0 }, issuedAt: issuedAt?.toISOString() }) as CreditAllocation;
+    const list = [credit(40, new Date(2026, 11, 21, 9)), credit(4, new Date(2026, 11, 21, 1)), credit(40, new Date(2026, 11, 20, 23)), credit(0, new Date(2026, 11, 21, 9)), credit(40)];
+    expect(checksToday(list, now)).toBe(2);
+  });
+});

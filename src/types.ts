@@ -260,6 +260,7 @@ export interface CreditAllocation {
   };
   total: number;
   formula?: string;
+  issuedAt?: string;
 }
 
 export interface CreditSummary {
