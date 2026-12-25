@@ -8,10 +8,15 @@ interface Props {
   enabled: boolean;
   finishing: boolean;
   model: string;
+  // The model chosen earlier, while the provider does not offer it and another one stands in.
+  missing: string;
   provider: string;
   listing: LocalModelList | null;
   onProvider: (provider: string) => void;
+  // Someone looked at other providers and left without choosing. Goes back to this one.
+  onCancel: (provider: string) => void;
   onModel: (model: string) => void;
+  onConfirm: () => void;
   onCheck: () => Promise<unknown>;
   onStart: () => Promise<void>;
   onStop: () => void;
@@ -21,7 +26,7 @@ interface Props {
 // The controls use the metrics row while choosing a model. A model selection
 // alone never starts the worker.
 export function WorkerControls(props: Props) {
-  const { native, online, enabled, finishing, model, provider, listing, onModel } = props;
+  const { native, online, enabled, finishing, model, missing, provider, listing, onModel } = props;
   const [setup, setSetup] = useState(false);
   const [configured, setConfigured] = useState(enabled || finishing);
   const [checking, setChecking] = useState(false);
@@ -30,22 +35,37 @@ export function WorkerControls(props: Props) {
   const action = useRef<HTMLButtonElement>(null);
   const models = listing?.provider === provider ? listing.models : [];
   const ready = models.includes(model);
+  const unusable = listing?.provider === provider ? listing.unusable || [] : [];
   // The advice already covers a server that is not running. Anything the server itself answered is worth showing.
   const answered = listing && !listing.connected && !/not reachable/i.test(listing.message) ? listing.message : "";
   const first = !configured && !enabled && !finishing;
   const providerName = provider === "ollama" ? "Ollama" : "LM Studio";
+  // The provider in use before someone looked at another one here.
+  const inUse = useRef<string | null>(null);
   function close() {
+    inUse.current = null;
     setSetup(false);
     action.current?.focus();
   }
+  // Closing without a choice puts back what was in use.
+  function cancel() {
+    if (inUse.current) props.onCancel(inUse.current);
+    close();
+  }
+  function pick(name: string) {
+    inUse.current = null;
+    onModel(name);
+  }
+  const onEscape = useRef(cancel);
+  onEscape.current = cancel;
   useEffect(() => {
     if (!setup) return;
     closeButton.current?.focus();
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]")) close();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) onEscape.current();
     };
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [setup]);
   async function check() {
     setChecking(true);
@@ -61,7 +81,8 @@ export function WorkerControls(props: Props) {
   async function handleAction() {
     if (setup) {
       if (!ready) return check();
-      if (!enabled) await props.onStart();
+      if (enabled) props.onConfirm();
+      else await props.onStart();
       setConfigured(true);
       close();
     } else if (enabled) props.onStop();
@@ -70,7 +91,7 @@ export function WorkerControls(props: Props) {
   }
   const choose = !setup && !enabled && (first || !ready);
   const stop = enabled && !setup;
-  const disabled = !native || finishing || (checking && !stop) || (!online && !stop && (setup || !choose) && ready);
+  const disabled = !native || finishing || (checking && !stop && !ready) || (!online && !stop && (setup || !choose) && ready);
   return (
     <>
       {setup ? (
@@ -83,7 +104,9 @@ export function WorkerControls(props: Props) {
                   ? "Choose a local model"
                   : checking || !listing
                     ? "Checking for models…"
-                    : "No local model found"}
+                    : unusable.length > 0
+                      ? "No model that can review code"
+                      : "No local model found"}
             </h2>
             <select
               aria-label="Provider"
@@ -91,13 +114,14 @@ export function WorkerControls(props: Props) {
               value={provider}
               onChange={(e) => {
                 setError("");
+                inUse.current ??= provider;
                 props.onProvider(e.target.value);
               }}
             >
               <option value="lmstudio">LM Studio</option>
               <option value="ollama">Ollama</option>
             </select>
-            <button type="button" className="icon" ref={closeButton} aria-label="Close setup" onClick={close}>
+            <button type="button" className="icon" ref={closeButton} aria-label="Close setup" onClick={cancel}>
               <X size={19} />
             </button>
           </div>
@@ -111,7 +135,9 @@ export function WorkerControls(props: Props) {
                       name="model"
                       value={name}
                       checked={model === name}
-                      onChange={() => onModel(name)}
+                      onChange={() => pick(name)}
+                      // Also when it is already selected: that turns a stand-in into the choice.
+                      onClick={() => pick(name)}
                     />
                     <span className="stack">
                       <strong>{name}</strong>
@@ -121,7 +147,13 @@ export function WorkerControls(props: Props) {
                 ))}
               </div>
             ) : (
-              <select aria-label="Local model" value={model} onChange={(e) => onModel(e.target.value)}>
+              <select aria-label="Local model" value={missing ? "" : model} onChange={(e) => pick(e.target.value)}>
+                {/* A line of its own, so that picking the stand-in itself is a change too. */}
+                {missing && (
+                  <option value="" disabled>
+                    {model} (standing in for {missing})
+                  </option>
+                )}
                 {models.map((name) => (
                   <option value={name} key={name}>
                     {name}
@@ -132,10 +164,17 @@ export function WorkerControls(props: Props) {
           ) : (
             <p role="status">
               {error ||
-                (provider === "ollama"
-                  ? "Open Ollama and install a model. Then check again or select LM Studio."
-                  : "Load a model in LM Studio and start its local server. Then check again or select Ollama.")}
+                (unusable.length > 0
+                  ? provider === "ollama"
+                    ? "What Ollama has can’t write reviews. Install a chat model, then check again."
+                    : "What LM Studio has can’t write reviews. Load a chat model, then check again."
+                  : provider === "ollama"
+                    ? "Open Ollama and install a chat model. Then check again or select LM Studio."
+                    : "Load a chat model in LM Studio and start its local server. Then check again or select Ollama.")}
               {answered && <small title={answered}>{answered}</small>}
+              {!answered && unusable.length > 0 && (
+                <small title={unusable.join(", ")}>Found: {unusable.join(", ")}</small>
+              )}
             </p>
           )}
         </section>
@@ -148,7 +187,9 @@ export function WorkerControls(props: Props) {
             <ShieldCheck size={24} />
             <span className="stack">
               <strong>{enabled ? "Changes apply to the next review" : "Reviews run on this computer"}</strong>
-              <small>Use a spare computer or an isolated virtual machine.</small>
+              <small title={missing}>
+                {missing ? `${missing} is not available now.` : "Use a spare computer or an isolated virtual machine."}
+              </small>
             </span>
           </div>
         ) : first ? (
@@ -172,12 +213,23 @@ export function WorkerControls(props: Props) {
             <Cpu size={25} />
             <span className="stack">
               <strong>{ready ? model : "Choose a local model"}</strong>
-              <small>{providerName}</small>
+              <small title={missing}>
+                {ready && missing ? `Standing in for ${missing}` : providerName}
+              </small>
             </span>
             <ChevronDown size={16} />
           </button>
         )}
-        <button ref={action} className="action" type="button" onClick={handleAction} disabled={disabled}>
+        <button
+          ref={action}
+          className="action"
+          type="button"
+          // The button changes its job after a click, so the second half of a double-click must not count.
+          onClick={(event) => {
+            if (event.detail < 2) void handleAction();
+          }}
+          disabled={disabled}
+        >
           {!native ? (
             "Desktop only"
           ) : finishing ? (

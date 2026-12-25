@@ -2,7 +2,7 @@
 
 ## Download The Mainnet Build
 
-### Windows (WHY. Node v0.17.12)
+### Windows (WHY. Node v0.17.13)
 
 - Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
 
@@ -11,14 +11,15 @@ rights and adds Start menu and desktop shortcuts. The installer is not
 code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
 **More info**, then **Run anyway**. Smart App Control blocks unsigned
 installers. An MSI for managed deployment is attached to the
-[v0.17.12 release](https://github.com/whyagents/Node/releases/tag/v0.17.12).
+[v0.17.13 release](https://github.com/whyagents/Node/releases/tag/v0.17.13).
 
-### macOS (WHY. Node v0.17.12)
+### macOS (WHY. Node v0.17.13)
 
-1. Download the disk image for your Mac (macOS 12.3 or newer) and the
-   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS-macOS.txt) to the same folder:
-   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg)
-   - [Intel](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg)
+1. Download the disk image for your Mac (macOS 11.3 or newer; versions before
+   12.3 are not tested on a real Mac) and the
+   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS-macOS.txt) to the same folder:
+   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg)
+   - [Intel](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg)
 2. In Terminal, change to that folder and run the following command.
 
    ```sh
@@ -39,7 +40,7 @@ For Linux, follow the [source build instructions](#native-development).
 ### First launch
 
 - **WHY. Node** opens as a verifier. Press Set up worker, choose
-  a local LM Studio or Ollama model and press Start worker to create non-duplicate work,
+  a local LM Studio or Ollama chat model and press Start worker to create non-duplicate work,
   auto-claim remote work, run bounded audit skill passes, and receive
   receipt-backed ATP Credits after verifier acceptance. Press Stop worker to return
   to verifier-only participation.
@@ -48,6 +49,9 @@ For Linux, follow the [source build instructions](#native-development).
   final report export.
 - The Autonomous Guardian Loop does not submit external reports or claim
   payouts; ATP Credits become earned only after accepted verifier receipts.
+- The balance shows your verified credits at 1 credit = $0.00001. Credits can't be
+  redeemed yet, and the final redeem ratio is subject to change.
+- The app opens in dark mode. Use the sun or moon button to switch.
 
 For self-hosted worker participation, use isolated hardware, a dedicated OS
 account, or a VM until the hardened headless worker sandbox ships. Verifier-only

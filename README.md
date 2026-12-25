@@ -56,14 +56,16 @@ flowchart LR
   V -->|accepted| L["ATP work ledger"]
 ```
 
-ATP Credits record verified work in the current ledger. Node's signed receipts
+ATP Credits record verified work in the current ledger. The app shows your verified
+credits as a balance at 1 credit = $0.00001. Credits can't be redeemed yet, and the
+final redeem ratio is subject to change. Node's signed receipts
 attest to the work and verifier decisions represented in the packet. Proofs
 that bind inference to committed model weights are a separate line of research
 in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-verification).
 
 ## Download
 
-[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.12)
+[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.13)
 
 ### Windows
 
@@ -79,26 +81,27 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
    model. That is all you need to do to join.
 
 To also run audit work, install [Ollama](https://ollama.com) or
-[LM Studio](https://lmstudio.ai) and load a model. In the app, press **Set up
-worker**, choose the model and press **Start worker**. Press **Stop worker** to
-return to verifier-only. Run worker
+[LM Studio](https://lmstudio.ai) and load a chat model. In the app, press **Set up
+worker**, choose the model and press **Start worker**. The app remembers your choice.
+Press **Stop worker** to return to verifier-only. Run worker
 nodes on isolated hardware, a dedicated OS account or a VM; see
 [Self-hosting security](docs/SELF_HOSTING_SECURITY.md).
 
-Current release: **v0.17.12**. Release notes:
-[`release/v0.17.12/`](release/v0.17.12/). An MSI is attached to the
-[release](https://github.com/whyagents/Node/releases/tag/v0.17.12) for managed
+Current release: **v0.17.13**. Release notes:
+[`release/v0.17.13/`](release/v0.17.13/). An MSI is attached to the
+[release](https://github.com/whyagents/Node/releases/tag/v0.17.13) for managed
 deployment. Check Windows downloads against the
-[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS.txt).
+[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS.txt).
 
 ### macOS
 
-**[Download WHY. Node v0.17.12 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg)**
+**[Download WHY. Node v0.17.13 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg)**
 
-**[Download WHY. Node v0.17.12 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg)**
+**[Download WHY. Node v0.17.13 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg)**
 
-The Apple Silicon build supports M1 and newer. Both need macOS 12.3 or newer. Download the
-[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
+The Apple Silicon build supports M1 and newer. Both are made for macOS 11.3 or newer;
+versions before 12.3 are not tested on a real Mac. Download the
+[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
 to verify the disk image before installing.
 
 Quit CYPHES or any previous copy of WHY Node, then open the disk image and
@@ -512,7 +515,7 @@ Artifact Two independently returns:
   auto-claims open remote work only while work mode is enabled, runs the
   selected local model under the runtime limit, signs contributions, and
   returns verifier receipts and work allocations.
-- Guardian Index v2 contains 165 structured public coverage targets with
+- Guardian Index v2 contains 280 structured public coverage targets with
   source signals, category, chains, static TVL/risk rank seed, repo URLs,
   focused paths, docs/security references, in-scope/out-of-scope text,
   criticality, and priority score. It is a bundled seed, not a live bounty or
@@ -577,7 +580,7 @@ Artifact Two independently returns:
 
 ## Run The Desktop Node
 
-<img alt="WHY. Node main screen" src="docs/screenshots/node/light.png" width="760">
+<img alt="WHY. Node main screen" src="docs/screenshots/node/dark.png" width="760">
 
 Prerequisites:
 
@@ -644,14 +647,8 @@ export CYPHES_RELAY_ADDR=/dns4/relay.example.com/tcp/4001/p2p/RELAY_PEER_ID
 npm run tauri dev
 ```
 
-For the manual fallback, share the circuit address shown by the node:
-
-```text
-/dns4/relay.example.com/tcp/4001/p2p/RELAY_PEER_ID/p2p-circuit/p2p/NODE_PEER_ID
-```
-
-Paste that address into **Connect to node** on the other client. The relay
-routes encrypted libp2p streams; it cannot forge receipt signatures or receipts.
+Nodes that use the same relay find each other through it. The relay routes
+encrypted libp2p streams; it cannot forge receipt signatures or receipts.
 
 Verify automatic discovery between two fresh identities:
 

@@ -877,7 +877,7 @@ dependencies = [
 
 [[package]]
 name = "cyphes-desktop"
-version = "0.17.12"
+version = "0.17.13"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -885,6 +885,7 @@ dependencies = [
  "flate2",
  "futures",
  "libp2p",
+ "objc2",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",

@@ -25,7 +25,7 @@ the genesis ledger identifier and carrying forward the
 stable Autonomous Guardian Loop:
 verifier duty runs by default, while Auto Worker and Quest Seeder stay off until
 the operator presses Start worker, then persist until Stop worker is pressed. Guardian Index v2
-provides 165 structured public coverage targets; CYPHES watches target commits,
+provides 280 structured public coverage targets; CYPHES watches target commits,
 avoids duplicate unchanged target/path/commit campaigns, auto-claims remote
 work when work mode is enabled and a local model is selected, returns signed
 verification/ATP Credit receipts to workers after independent verification,
@@ -186,7 +186,7 @@ dedicated OS account, or a VM until hardened worker isolation is implemented.
 | v0.5 local/remote audit skill execution | Implemented |
 | Professional markdown report bundle export | Implemented locally |
 | Autonomous Guardian Loop | Implemented locally; verifier-on by default, worker/seeder require Run |
-| Guardian Index v2 with 165 structured public targets | Implemented |
+| Guardian Index v2 with 280 structured public targets | Implemented |
 | Commit-diff watch and duplicate target/path/commit suppression | Implemented locally |
 | GitHub authenticated reads and rate-limit backoff | Implemented locally |
 | Local pinned-source cache for GitHub tree/raw-file reads | Implemented locally |

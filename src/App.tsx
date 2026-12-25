@@ -9,7 +9,8 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
-import { checksToday, OFFLINE_AFTER_MS, Readout } from "@/components/Readout";
+import { Balance, BalancePanel, useGain } from "@/components/Balance";
+import { checksToday, creditsToday, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
 import {
@@ -31,6 +32,8 @@ import {
   writeGenesisAutoCounters,
   writeGenesisAutoModeSettings,
 } from "@/lib/genesisAutoMode";
+import { pickModel, readModelChoice, saveModelChoice } from "@/lib/localModels";
+import { settledWorkUnitIds } from "@/lib/receipts";
 import { isTauriRuntime } from "@/lib/utils";
 import {
   attemptWorkUnit,
@@ -71,6 +74,7 @@ const PENDING_CONTRIBUTION_BASE_CREDIT = 35;
 const PARSER_FALLBACK_PENDING_MULTIPLIER = 0.10;
 const APP_VERSION = import.meta.env.VITE_APP_VERSION || "0.17.8";
 const RUNTIME_PROVIDER_OPTIONS = ["lmstudio", "ollama"];
+const MAX_LISTED_PEERS = 10;
 
 interface GitHubRepository {
   full_name: string;
@@ -343,7 +347,10 @@ function guardianEpochKey(targetCursor: number, targetCount: number) {
 function AppContent() {
   const p2p = useP2P();
   const [, setActionJobId] = useState<string | null>(null);
-  const [runtimeProvider, setRuntimeProvider] = useState("lmstudio");
+  const [savedChoice] = useState(() => readModelChoice(() => window.localStorage, RUNTIME_PROVIDER_OPTIONS));
+  const modelChoice = useRef(savedChoice);
+  const [, setShownChoice] = useState(savedChoice);
+  const [runtimeProvider, setRuntimeProvider] = useState(savedChoice?.provider || "lmstudio");
   const [runtimeModels, setRuntimeModels] = useState<string[]>([]);
   const [runtimeModel, setRuntimeModel] = useState("");
   const [runtimeStatus, setRuntimeStatus] = useState<LocalModelList | null>(null);
@@ -390,7 +397,8 @@ function AppContent() {
   const discoveryRequest = useRef(0);
   const discoveryFloor = useRef(0);
   const switchingProvider = useRef(false);
-  const autoProviderFallbackRef = useRef(true);
+  // Until a model turns up or someone picks a provider, look at every provider.
+  const searchAllProviders = useRef(!savedChoice);
   const lastAutoTickAtRef = useRef(0);
   const lastAutoPulseRef = useRef("");
   const lastGitHubPauseRef = useRef("");
@@ -399,6 +407,7 @@ function AppContent() {
   const nodeError = useCyphesStore((state) => state.nodeError);
   const agentId = useCyphesStore((state) => state.agentId);
   const peerCount = useCyphesStore((state) => state.peerCount);
+  const peerIds = useCyphesStore((state) => state.peerIds);
   const networkInfo = useCyphesStore((state) => state.networkInfo);
   const campaigns = useCyphesStore((state) => state.campaigns);
   const networkSummary = useCyphesStore((state) => state.networkSummary);
@@ -406,7 +415,10 @@ function AppContent() {
   const notice = useCyphesStore((state) => state.notice);
   const setNotice = useCyphesStore((state) => state.setNotice);
   const [campaignSnapshots, setCampaignSnapshots] = useState<Record<string, CampaignReportSnapshot>>({});
+  // For the receipt inspector, read together with their credits. Null until the first read.
+  const [receiptSnapshots, setReceiptSnapshots] = useState<Record<string, CampaignReportSnapshot> | null>(null);
   const [receiptInspectorMode, setReceiptInspectorMode] = useState<ReceiptInspectorMode | null>(null);
+  const receiptInspectorOpen = receiptInspectorMode !== null;
 
   const runtimeProviderLabel = runtimeProvider === "ollama" ? "Ollama" : "LM Studio";
   const runtimeActive = Boolean(
@@ -447,20 +459,14 @@ function AppContent() {
       // contribution. Our own unverified contribution for such a unit is
       // superseded and can never get an independent verification, so it must
       // not count as backpressure or the node pauses forever after forking off
-      // and rejoining. Mirrors is_reviewed_terminal_work_unit_status in store.rs.
-      const settledWorkUnitIds = new Set(
-        snapshot.workUnits
-          .filter((unit) =>
-            ["accepted", "rejected", "challenged", "revision_requested"].includes(unit.status),
-          )
-          .map((unit) => unit.workUnitId),
-      );
+      // and rejoining.
+      const settled = settledWorkUnitIds(snapshot);
       const totalContributions = snapshot.contributions.length;
       const verifiedContributions = snapshot.contributions.filter((item) => verified.has(item.contributionId)).length;
       const pendingContributions = snapshot.contributions.filter(
         (item) =>
           !verified.has(item.contributionId) &&
-          !settledWorkUnitIds.has(item.workUnitId),
+          !settled.has(item.workUnitId),
       );
       const independentlyVerifiablePendingContributions = pendingContributions.filter(
         (item) => item.workerAgentId !== agentId,
@@ -610,14 +616,19 @@ function AppContent() {
     if (allowProviderFallback && listing.models.length === 0) {
       for (const fallbackProvider of RUNTIME_PROVIDER_OPTIONS.filter((candidate) => candidate !== provider)) {
         const fallbackListing = await p2p.listLocalModelModels(fallbackProvider);
-        if (fallbackListing.models.length === 0) continue;
+        // Without a usable model anywhere, a provider that at least has some can say what is wrong.
+        const explains = !!fallbackListing.unusable?.length && !listing.unusable?.length;
+        if (fallbackListing.models.length === 0 && !explains) continue;
         selectedProvider = fallbackProvider;
         listing = fallbackListing;
-        break;
+        if (fallbackListing.models.length > 0) break;
       }
     }
     if (request < discoveryFloor.current) return listing;
-    if (listing.models.length > 0) discoveryFloor.current = request;
+    if (listing.models.length > 0) {
+      discoveryFloor.current = request;
+      searchAllProviders.current = false;
+    }
     if (selectedProvider !== provider) {
       discoveryFloor.current = discoveryRequest.current + 1;
       setRuntimeProvider(selectedProvider);
@@ -625,14 +636,32 @@ function AppContent() {
     switchingProvider.current = false;
     setRuntimeStatus(listing);
     setRuntimeModels(listing.models);
-    setRuntimeModel((current) => {
-      if (current && listing.models.includes(current)) return current;
-      return listing.models[0] || "";
-    });
-    if (selectedProvider !== provider) {
+    const saved = modelChoice.current?.models[selectedProvider];
+    setRuntimeModel((current) => pickModel(listing.models, saved, current));
+    if (selectedProvider !== provider && listing.models.length > 0) {
       pushAutoPulse(`Using ${listing.providerLabel}`, "info");
     }
     return listing;
+  }
+
+  function showProvider(provider: string) {
+    discoveryFloor.current = discoveryRequest.current + 1;
+    switchingProvider.current = true;
+    setRuntimeStatus(null);
+    setRuntimeModels([]);
+    setRuntimeModel("");
+    setRuntimeProvider(provider);
+  }
+
+  function chooseModel(provider: string, model: string) {
+    searchAllProviders.current = false;
+    modelChoice.current = saveModelChoice(() => window.localStorage, modelChoice.current, provider, model);
+    setShownChoice(modelChoice.current);
+  }
+
+  // Starting the worker confirms the model on screen, unless it only stands in for the chosen one.
+  function confirmModel(provider: string, model: string) {
+    chooseModel(provider, modelChoice.current?.models[provider] || model);
   }
 
   async function enableWorkMode() {
@@ -655,7 +684,7 @@ function AppContent() {
       }
     }
     if (!selectedModel && availableModels.length > 0) {
-      selectedModel = availableModels[0];
+      selectedModel = pickModel(availableModels, modelChoice.current?.models[runtimeProvider], "");
       setRuntimeModel(selectedModel);
     }
     if (!selectedModel) {
@@ -664,6 +693,7 @@ function AppContent() {
       setNotice(message);
       return;
     }
+    confirmModel(runtimeProvider, selectedModel);
     setAutoMode((current) => ({
       ...current,
       autoVerifier: true,
@@ -747,11 +777,9 @@ function AppContent() {
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    const allowFallback = autoProviderFallbackRef.current && !runtimeModel;
-    autoProviderFallbackRef.current = false;
-    const discover = (fallback = false) => refreshRuntimeModels(runtimeProvider, fallback)
+    const discover = () => refreshRuntimeModels(runtimeProvider, searchAllProviders.current)
       .catch(() => setNotice("Could not check local models. Check the local server and try again."));
-    void discover(allowFallback);
+    void discover();
     const timer = window.setInterval(() => {
       void discover();
     }, 15_000);
@@ -814,58 +842,45 @@ function AppContent() {
   }, [autoCounters]);
 
   useEffect(() => {
-    if (!isTauriRuntime() || !receiptInspectorMode || campaigns.length === 0) return;
+    if (!isTauriRuntime() || !receiptInspectorOpen || campaigns.length === 0) return;
     let disposed = false;
     async function refreshInspectorSnapshots() {
       const summaryByCampaign = new Map(
         networkSummary?.campaigns.map((summary) => [summary.campaignId, summary]) || [],
       );
-      const candidates = campaigns
+      const recent = campaigns
         .map((campaign) => ({
           campaign,
           summary: summaryByCampaign.get(campaign.campaignId),
         }))
-        .filter(({ summary }) => {
-          if (!summary) return true;
-          if (receiptInspectorMode === "pending") return summary.pendingContributions > 0;
-          if (receiptInspectorMode === "penalized") return summary.parserFallbackPendingContributions > 0;
-          return summary.totalContributions > 0;
-        })
+        .filter(({ summary }) => !summary || summary.totalContributions > 0)
         .sort((a, b) => {
           const latestA = a.summary?.latestActivityAt || Date.parse(a.campaign.updatedAt) || 0;
           const latestB = b.summary?.latestActivityAt || Date.parse(b.campaign.updatedAt) || 0;
           return latestB - latestA;
-        })
-        .slice(0, 14);
-      const loaded = await Promise.all(
-        candidates.map(async ({ campaign }) => {
-          try {
-            return [
-              campaign.campaignId,
-              await p2p.getCampaignSnapshot(campaign.campaignId),
-            ] as [string, CampaignReportSnapshot];
-          } catch {
-            return null;
-          }
-        }),
+        });
+      const waiting = recent.filter(({ summary }) => (summary?.pendingContributions ?? 0) > 0);
+      // The same for every tab, so that the counts stay the same when someone switches.
+      const candidates = [...new Set([...recent.slice(0, 14), ...waiting.slice(0, 14)])];
+      const reports = await Promise.all(
+        candidates.map(({ campaign }) => p2p.getCampaignReport(campaign.campaignId).catch(() => null)),
       );
-      if (!disposed) {
-        const entries = loaded.filter(
-          (entry): entry is [string, CampaignReportSnapshot] => Boolean(entry),
-        );
-        if (entries.length > 0) {
-          setCampaignSnapshots((current) => ({
-            ...current,
-            ...Object.fromEntries(entries),
-          }));
-        }
-      }
+      if (disposed) return;
+      // Only what was just read, so that no old copy lingers. A failed read keeps the last one.
+      setReceiptSnapshots((current) =>
+        Object.fromEntries(
+          candidates.flatMap(({ campaign: { campaignId } }, index) => {
+            const snapshot = reports[index] ?? current?.[campaignId];
+            return snapshot ? [[campaignId, snapshot]] : [];
+          }),
+        ),
+      );
     }
     void refreshInspectorSnapshots();
     return () => {
       disposed = true;
     };
-  }, [campaigns, networkSummary?.ledgerHead, receiptInspectorMode]);
+  }, [campaigns, networkSummary?.ledgerHead, receiptInspectorOpen]);
 
   useEffect(() => {
     if (!notice) return;
@@ -1395,6 +1410,11 @@ function AppContent() {
       // The model list of the provider just chosen is on its way. Without it the loop would
       // skip open work and create a new campaign instead.
       if (switchingProvider.current) return;
+      // Without a model this node cannot review anything, so it must not publish new campaigns either.
+      if (!runtimeModel) {
+        pushAutoPulse(`Waiting for ${runtimeProviderLabel}`, "warn");
+        return;
+      }
       if (autoMode.autoWorker) {
         const worked = await autoWorkerNextUnit();
         if (worked) return;
@@ -1446,9 +1466,14 @@ function AppContent() {
   const active = liveCampaign?.campaignId === latestRuntimeProgress?.campaignId ? liveCampaign : null;
   const network = (
     <>
-      <Item name="Peers">{activeLinkCount}</Item>
+      <Item name="Connected peers">{activeLinkCount}</Item>
+      {nodeStatus === "online" && peerIds.slice(0, MAX_LISTED_PEERS).map((id, index) => (
+        <Item name={`Peer ${index + 1}`} key={id}>{id}</Item>
+      ))}
+      {nodeStatus === "online" && peerIds.length > MAX_LISTED_PEERS &&
+        <Item name="Not listed">{peerIds.length - MAX_LISTED_PEERS} more</Item>}
+      {networkInfo && <Item name="This computer">{networkInfo.peer_id}</Item>}
       <Item name="Relay">{relayStatusLabel}</Item>
-      {networkInfo && <Item name="Peer ID">{networkInfo.peer_id}</Item>}
       <Item name="Node version">{APP_VERSION}</Item>
       <Item name="Protocol">{networkInfo?.protocol || "ATP envelope v0.3"}</Item>
       <p>{nodeError || (native ? "Ed25519 identity proof · SQLite event chain · Relay and direct libp2p" : "Read-only preview. Signing and networking require the desktop app.")}</p>
@@ -1486,25 +1511,39 @@ function AppContent() {
   const pause = githubAccessStatus?.paused ? githubPauseEventLabel(githubAccessStatus) : null;
   const today = new Date().toDateString();
   const checks = useMemo(() => checksToday(creditSummary.allocations), [creditSummary, today]);
+  const earnedToday = useMemo(() => creditsToday(creditSummary.allocations), [creditSummary, today]);
   const closeInspector = () => setReceiptInspectorMode(null);
+  const chosenModel = modelChoice.current?.models[runtimeProvider];
+  const missingModel = runtimeModel && chosenModel && chosenModel !== runtimeModel ? chosenModel : "";
+
+  const credits = networkSummary ? creditSummary.total : null;
+  const gain = useGain(credits);
+  const [balanceOpen, setBalanceOpen] = useState(false);
+  const [balancePlace, setBalancePlace] = useState<HTMLButtonElement | null>(null);
+  const balance = (look: { small?: boolean; tight?: boolean }) => (
+    <Balance credits={credits} today={earnedToday} gain={gain} open={balanceOpen} onOpen={() => setBalanceOpen(true)}
+      place={setBalancePlace} {...look} />
+  );
+  const readout: ReadoutState = {
+    native, status: nodeStatus, offline: link === "offline", worker: workModeEnabled, checks,
+    participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
+      creditSummary.allocations.some(item => (item.buckets?.participation ?? 0) > 0),
+    returning: creditSummary.total > 0,
+    held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
+    lastRunError,
+    hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
+    campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
+    phase: latestRuntimeProgress?.phase,
+    progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
+    verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
+    waiting: pendingVerificationCount,
+  };
 
   return (
     <main className="node">
-      <TitleBar network={network} activity={activity} link={link} />
-      <Readout state={{
-        native, status: nodeStatus, offline: link === "offline", worker: workModeEnabled, checks,
-        participated: !!latestRuntimeProgress || normalizedAutoCounters.workUnits > 0 ||
-          creditSummary.allocations.some(item => (item.buckets?.participation ?? 0) > 0),
-        returning: creditSummary.total > 0,
-        held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
-        lastRunError,
-        hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
-        campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
-        phase: latestRuntimeProgress?.phase,
-        progress: reviewing ? visibleProgress : networkProgress.settlementPercent,
-        verified: networkProgress.verifiedContributions, total: networkProgress.totalContributions,
-        waiting: pendingVerificationCount,
-      }} details={reviewing ? <>
+      <TitleBar network={network} activity={activity} link={link}
+        balance={readoutFor(readout).percent == null ? null : balance({ small: true })} />
+      <Readout state={readout} balance={tight => balance({ tight })} rated={credits !== null} details={reviewing ? <>
         <Item name="Phase">{latestRuntimeProgress?.phase}</Item>
         {active && campaignDetails}
       </> : <>
@@ -1515,32 +1554,38 @@ function AppContent() {
 
       <WorkerControls native={native} online={nodeStatus === "online"} enabled={workModeEnabled}
         finishing={runtimeActive && !workModeEnabled} provider={runtimeProvider} listing={runtimeStatus}
-        model={runtimeModel} onModel={setRuntimeModel}
+        model={runtimeModel} missing={missingModel}
+        onConfirm={() => confirmModel(runtimeProvider, runtimeModel)}
+        onModel={model => {
+          chooseModel(runtimeProvider, model);
+          setRuntimeModel(model);
+        }}
         onProvider={provider => {
-          discoveryFloor.current = discoveryRequest.current + 1;
-          switchingProvider.current = true;
-          setRuntimeStatus(null);
-          setRuntimeModels([]);
-          setRuntimeModel("");
-          setRuntimeProvider(provider);
+          // Looking at another provider is not a choice yet. That takes a model.
+          searchAllProviders.current = false;
+          showProvider(provider);
+        }}
+        onCancel={provider => {
+          searchAllProviders.current = !modelChoice.current;
+          if (provider !== runtimeProvider) showProvider(provider);
         }}
         onCheck={() => refreshRuntimeModels(runtimeProvider)}
         onStart={enableWorkMode} onStop={stopWorkMode}>
         <section className="stats" aria-label="Node metrics">
           <Info className="stat" label={reviewing ? "Model speed" : "Checks today"} trigger={<>
             <span className="field">{reviewing ? "Speed" : "Checks today"}</span>
-            <span className="measure">{reviewing ? <>{currentTokensPerSecond.toFixed(1)}<small>tok/s</small></> : checks.toLocaleString()}</span>
+            <span className="measure">{reviewing ? <>{currentTokensPerSecond.toFixed(1)}<small>tok/s</small></> : credits === null ? "—" : checks.toLocaleString()}</span>
           </>}>
             {reviewing ? <p>Tokens per second measures how quickly the local model generates text. The last reported speed stays visible after a run.</p>
-              : <p>This computer has checked {checks.toLocaleString()} receipts today. Automatic verification stays on when the AI worker is off.</p>}
+              : <p>{credits === null ? "Not loaded yet." : `Your computer has checked ${checks.toLocaleString()} receipt${checks === 1 ? "" : "s"} today.`} Automatic verification stays on when the AI worker is off.</p>}
           </Info>
           <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("verified")}>
             <span className="field">Verified credits <ChevronRight size={15}/></span>
-            <span className="measure">{creditSummary.total.toLocaleString()}</span>
+            <span className="measure">{credits === null ? "—" : credits.toLocaleString()}</span>
           </button>
           <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("pending")}>
             <span className="field">Pending credits <ChevronRight size={15}/></span>
-            <span className="measure">{formatCreditAmount(projectedPendingCredits)}</span>
+            <span className="measure">{credits === null ? "—" : formatCreditAmount(projectedPendingCredits)}</span>
           </button>
           <Info className="stat" label="Connected peers" trigger={<>
             <span className="field">Peers</span>
@@ -1551,6 +1596,9 @@ function AppContent() {
         </section>
       </WorkerControls>
 
+      {balanceOpen && balancePlace && (
+        <BalancePanel credits={credits} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
+      )}
       {receiptInspectorMode && (
         <Details label="Receipt inspector" onDismiss={closeInspector}>
           <ReceiptInspector
@@ -1558,9 +1606,9 @@ function AppContent() {
             mode={receiptInspectorMode}
             onClose={closeInspector}
             onModeChange={setReceiptInspectorMode}
-            snapshots={campaignSnapshots}
-            summary={receiptInspectorMode === "verified"
-              ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and have no cash value.`
+            snapshots={receiptSnapshots}
+            summary={credits === null ? "Not loaded yet." : receiptInspectorMode === "verified"
+              ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and can’t be redeemed yet.`
               : `Estimated pending credits: ${formatCreditAmount(networkProgress.pendingGrossCredits)} awaiting verification + ${pendingReceiptMeter} in progress − ${formatCreditAmount(networkProgress.pendingPenaltyCredits)} in deductions.`}
           />
         </Details>

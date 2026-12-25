@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import guardianTargetIndex from "../../protocol/targets/guardian-target-index.json";
+import { forReview } from "@/lib/localModels";
 import { isTauriRuntime } from "@/lib/utils";
 import { submitThenRefresh } from "@/lib/workUnitRetry";
 import { useCyphesStore } from "@/store/useCyphesStore";
@@ -38,7 +39,7 @@ interface MigrationResult {
 
 export function useP2P() {
   const setNodeOnline = useCyphesStore((state) => state.setNodeOnline);
-  const setPeerCount = useCyphesStore((state) => state.setPeerCount);
+  const setPeers = useCyphesStore((state) => state.setPeers);
   const setNetworkInfo = useCyphesStore((state) => state.setNetworkInfo);
   const replaceJobs = useCyphesStore((state) => state.replaceJobs);
   const replaceCampaigns = useCyphesStore((state) => state.replaceCampaigns);
@@ -63,12 +64,12 @@ export function useP2P() {
 
   async function refreshPeers() {
     if (!isTauriRuntime()) {
-      setPeerCount(0);
+      setPeers([]);
       return [];
     }
 
     const peers = await invoke<BackendPeerInfo[]>("get_peers");
-    setPeerCount(peers.length);
+    setPeers(peers.map((peer) => peer.peer_id));
     return peers;
   }
 
@@ -122,6 +123,11 @@ export function useP2P() {
     return dashboard;
   }
 
+  // With the credits for each receipt, which take longer to read.
+  async function getCampaignReport(campaignId: string) {
+    return invoke<CampaignReportSnapshot>("get_campaign_snapshot", { campaignId });
+  }
+
   async function getCampaignSnapshot(campaignId: string) {
     if (!isTauriRuntime()) {
       throw new Error("Campaign snapshots require the native CYPHES app.");
@@ -167,7 +173,7 @@ export function useP2P() {
         message: "Local model discovery requires the native CYPHES app.",
       };
     }
-    return invoke<LocalModelList>("list_local_model_models", { provider });
+    return forReview(await invoke<LocalModelList>("list_local_model_models", { provider }));
   }
 
   async function refreshCreditSummary() {
@@ -430,6 +436,7 @@ export function useP2P() {
     loadProtocolCampaigns,
     refreshNetworkDashboard,
     getCampaignSnapshot,
+    getCampaignReport,
     listGuardianTargets,
     getGitHubAccessStatus,
     inspectGithubRepository,

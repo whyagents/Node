@@ -19,6 +19,7 @@
         },
         "shadow": true,
         "transparent": false,
+        "backgroundColor": "#101112",
         "resizable": true
       }
     ]

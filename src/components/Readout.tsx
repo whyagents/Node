@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Info } from "./layout/Details";
+import { CREDIT_RATE } from "@/lib/balance";
 import type { CreditAllocation, NodeStatus } from "@/types";
 
 export interface ReadoutState {
@@ -33,6 +34,15 @@ export function checksToday(allocations: CreditAllocation[], now = new Date()) {
   return allocations.filter(
     (item) => (item.buckets?.verification ?? 0) > 0 && item.issuedAt && new Date(item.issuedAt).toDateString() === day,
   ).length;
+}
+
+// What those records added up to on the current local day.
+export function creditsToday(allocations: CreditAllocation[], now = new Date()) {
+  const day = now.toDateString();
+  return allocations.reduce(
+    (sum, item) => sum + (item.issuedAt && new Date(item.issuedAt).toDateString() === day ? item.total : 0),
+    0,
+  );
 }
 
 // The node can be running without reaching anyone. Relay links drop and return within
@@ -103,8 +113,8 @@ export function readoutFor(s: ReadoutState) {
       };
     return {
       phase: "Worker on",
-      title: "Waiting for work",
-      text: "WHY will start the next available review automatically. Receipt checks are on.",
+      title: "Ready for work",
+      text: "Your computer will start the next review by itself.\nIt keeps checking receipts too.",
     };
   }
   if (s.total && s.waiting) {
@@ -112,21 +122,20 @@ export function readoutFor(s: ReadoutState) {
       phase: "Automatic checks on",
       title: "Checking receipts",
       text: s.verified.toLocaleString() + " of " + s.total.toLocaleString() + " network receipts verified",
-      percent: Math.min(s.progress, 99),
-      progressLabel: "Network receipts verified",
+      receipts: true,
     };
   }
   if (!s.checks && s.participated)
     return {
       phase: "Automatic checks on",
-      title: "Worker off",
-      text: "Your computer will keep checking new receipts. Start the worker to review code again.",
+      title: "Ready for work",
+      text: "Your computer will keep checking new receipts.\nStart the worker to review code again.",
     };
   if (!s.checks && s.returning)
     return {
       phase: "Automatic checks on",
-      title: "Checks up to date",
-      text: "No new receipts yet today.\nWHY will check them automatically.",
+      title: "Ready for work",
+      text: "No new receipts yet today.\nYour computer will check the next one by itself.",
     };
   if (!s.checks)
     return {
@@ -136,43 +145,14 @@ export function readoutFor(s: ReadoutState) {
     };
   return {
     phase: "Automatic checks on",
-    title: s.checks === 1 ? "First check today" : "Checks up to date",
+    title: "On the job",
     text:
-      "This computer has checked " +
+      "Your computer has checked " +
       s.checks.toLocaleString() +
       (s.checks === 1 ? " receipt" : " receipts") +
-      " today.\nWHY will check new receipts automatically.",
+      " today.\nIt’s ready for the next one.",
   };
 }
-
-const Dial = memo(function Dial({ ready }: { ready: boolean }) {
-  return (
-    <svg className="dial" viewBox="-120 -120 240 240" fill="none" aria-hidden="true">
-      {Array.from({ length: 144 }, (_, i) => {
-        const major = i % 12 === 0,
-          mid = i % 3 === 0;
-        return (
-          <path
-            key={i}
-            transform={`rotate(${i * 2.5})`}
-            d={`M0 -112V-${major ? 91 : mid ? 98 : 103}`}
-            stroke={major ? "var(--instrument)" : mid ? "var(--mid)" : "var(--tick)"}
-            strokeWidth={major ? 1.75 : 1}
-          />
-        );
-      })}
-      <circle r="79" stroke="var(--line)" strokeWidth=".9" />
-      <circle r="67" stroke="var(--faint)" strokeWidth=".9" />
-      <path
-        d={ready ? "M-29 0l19 19L31 -21" : "M-25 0h50"}
-        stroke="var(--instrument)"
-        strokeWidth="5.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-});
 
 const Scale = memo(function Scale({ value, label }: { value: number; label: string }) {
   return (
@@ -198,8 +178,19 @@ const Scale = memo(function Scale({ value, label }: { value: number; label: stri
   );
 });
 
-export function Readout({ state, details }: { state: ReadoutState; details: ReactNode }) {
-  const { phase, title, text, percent, progressLabel } = readoutFor(state);
+interface ReadoutProps {
+  state: ReadoutState;
+  // The balance, unless a review's percentage has its place.
+  balance: (tight: boolean) => ReactNode;
+  rated: boolean;
+  details: ReactNode;
+}
+
+// Headlines longer than this need the room that a full-size balance takes.
+const LONG_TITLE = 18;
+
+export function Readout({ state, balance, rated, details }: ReadoutProps) {
+  const { phase, title, text, percent, progressLabel, receipts } = readoutFor(state);
   const progress = percent == null ? null : Math.max(0, Math.min(100, Math.round(percent)));
   return (
     <section className={"display" + (progress === null ? " standby" : "")} aria-label="Live status">
@@ -216,12 +207,12 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
             {phase}
           </div>
           <h1 title={title}>{title}</h1>
-          {progress === null ? (
+          {progress === null && !receipts ? (
             <p className="intro">{text}</p>
           ) : (
             <Info
               className="path"
-              label={state.reviewing || state.finished ? "Review details" : "Receipt checks"}
+              label={receipts ? "Receipt checks" : "Review details"}
               trigger={
                 <>
                   <span>{text}</span>
@@ -234,7 +225,7 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
           )}
         </div>
         {progress === null ? (
-          <Dial ready={state.native && state.status === "online" && !state.offline && !(state.worker && state.lastRunError)} />
+          balance(title.length > LONG_TITLE)
         ) : (
           <div className="percentage" aria-hidden="true">
             {progress}
@@ -243,6 +234,9 @@ export function Readout({ state, details }: { state: ReadoutState; details: Reac
         )}
       </div>
       {progress !== null && <Scale value={progress} label={progressLabel!} />}
+      {rated && (
+        <small className="fine-print">*{CREDIT_RATE}. Final redeem ratio subject to change.</small>
+      )}
     </section>
   );
 }

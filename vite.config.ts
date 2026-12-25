@@ -43,6 +43,8 @@ export default defineConfig(async () => ({
     },
   },
   build: {
+    // The Mac app draws with the WebKit of its macOS version, which can be older than Vite's default.
+    target: ["safari14", "chrome105"],
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, "index.html"),

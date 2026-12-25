@@ -23,14 +23,17 @@
   --tick: #bec1c6;
   --mid: #999da3;
   --instrument: #ce7300;
+  --earned: #0d7548;
+  --earned-tint: rgba(21, 136, 88, 0.1);
+  --first-tint: rgba(206, 115, 0, 0.08);
   --secondary: #44474b;
   --faint: #eeeff1;
   --footer: #f7f8f9;
   color-scheme: light;
   --u: clamp(0.8px, min(0.1vw, 0.15vh), 1.5px);
-  --pad: calc(var(--u) * 58);
-  --inset: calc(var(--u) * 27);
-  --h: clamp(58px, 9.6vh, 84px);
+  /* Everything spans the window. On very wide ones the content keeps to 1600 pixels. */
+  --pad: max(calc(var(--u) * 58), calc(50vw - 800px + var(--u) * 58));
+  --h: calc(var(--u) * 90);
   --bottom: clamp(94px, 15.8vh, 158px);
   font:
     400 clamp(14px, 1.55vw, 19px)/1.3 Geist,
@@ -41,6 +44,10 @@
 }
 * {
   box-sizing: border-box;
+}
+/* The page always fits its window, so it never scrolls or stretches at the edges. */
+html {
+  overflow: hidden;
 }
 body,
 h1,
@@ -74,15 +81,12 @@ svg {
   flex-shrink: 0;
 }
 main {
-  height: 100svh;
+  position: relative;
+  height: 100vh;
   min-height: 565px;
-  max-width: 1600px;
-  margin: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows:
-    var(--h) minmax(298px, 1fr) clamp(125px, 24.3vh, 265px)
-    var(--bottom);
+  grid-template-rows: minmax(356px, 1fr) clamp(125px, 24.3vh, 265px) var(--bottom);
 }
 .titlebar,
 footer,
@@ -105,17 +109,19 @@ footer,
   align-items: center;
 }
 .titlebar {
-  border-bottom: 1px solid var(--line);
-  justify-content: flex-end;
-  position: relative;
-  padding: 0 var(--inset);
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: var(--h);
+  padding: calc(24 * var(--u)) var(--pad) 0;
+  justify-content: space-between;
 }
 .wordmark {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font: 600 clamp(26px, calc(31 * var(--u)), 41px)/1 WHY;
+  font: 600 clamp(22px, calc(29 * var(--u)), 38px)/1 WHY;
   letter-spacing: 0.015em;
+  margin-left: -0.02em;
 }
 .wordmark span {
   color: #ffc02e;
@@ -152,7 +158,7 @@ footer,
   color: var(--fg);
 }
 .display {
-  padding: 0 var(--pad);
+  padding: var(--h) var(--pad) 0;
   display: flex;
   flex-direction: column;
   justify-content: space-evenly;
@@ -304,10 +310,10 @@ h1 {
   gap: calc(8 * var(--u));
   padding: 6px 0;
 }
-.stat + .stat {
+.stat ~ .stat {
   padding-left: calc(43 * var(--u));
 }
-.stat + .stat:before {
+.stat ~ .stat:before {
   content: "";
   display: block;
   position: absolute;
@@ -394,6 +400,9 @@ footer {
   gap: 3px;
 }
 .stack small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.87em;
   color: var(--mute);
 }
@@ -431,6 +440,9 @@ footer {
   --accent: #ffae31;
   --live: #77d89f;
   --instrument: #ffae31;
+  --earned: #7fdca6;
+  --earned-tint: rgba(119, 216, 159, 0.13);
+  --first-tint: rgba(255, 174, 49, 0.13);
   --secondary: #d1d2d3;
   --faint: #252629;
   --footer: #161719;
@@ -452,7 +464,6 @@ svg {
   user-select: none;
 }
 .tools,
-.window-controls,
 .model,
 .option,
 .choices,
@@ -472,10 +483,6 @@ svg {
 }
 .divider {
   margin: 0 5px 0 11px;
-}
-.window-controls {
-  margin-left: 24px;
-  gap: 4px;
 }
 .connection:not(.online) i {
   background: var(--accent);
@@ -507,10 +514,238 @@ h1,
 .path {
   max-width: 100%;
 }
-.dial {
+/* The balance, number first. --w is the room it has, and longer amounts shrink to fit it. */
+.balance {
+  --w: calc(261 * var(--u));
+  position: relative;
+  z-index: 0;
   flex: none;
-  width: calc(230 * var(--u));
-  margin-right: calc(13 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: var(--w);
+  border-radius: 14px;
+}
+.balance.tight {
+  --w: calc(232 * var(--u));
+}
+.balance .field svg {
+  transition: transform 0.18s;
+}
+.balance:hover .field,
+.balance:hover .field svg {
+  color: var(--fg);
+}
+.balance:hover .field svg {
+  transform: translateX(2px);
+}
+.amount {
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+  font-weight: 560;
+}
+.balance .amount {
+  font-size: calc(var(--w) / var(--em));
+  line-height: calc(var(--w) / 3.5);
+  letter-spacing: -0.03em;
+  margin: calc(9 * var(--u)) 0 calc(-4 * var(--u));
+}
+/* The sign and the asterisk hang from the top of the digits beside them. */
+.balance .sign {
+  position: relative;
+  top: -0.96em;
+  margin-right: 0.08em;
+  font-size: 0.42em;
+}
+.amount sup,
+.amount.none {
+  color: var(--mute);
+}
+.amount sup {
+  font-weight: 400;
+}
+/* It hangs outside, so the digits line up with what is below them. */
+.balance sup {
+  position: relative;
+  top: -2.7em;
+  left: 0.2em;
+  width: 0;
+  font-size: max(12px, 0.2em);
+  vertical-align: baseline;
+}
+.balance .none {
+  --em: 5;
+  font-weight: 400;
+}
+/* What today brought. */
+.today {
+  position: relative;
+  padding: 0.42em 1em 0.46em;
+  border-radius: 99px;
+  background: var(--faint);
+  color: var(--mute);
+  font-size: max(13px, calc(15 * var(--u)));
+  font-weight: 550;
+  white-space: nowrap;
+}
+.today.up {
+  background: var(--earned-tint);
+  color: var(--earned);
+}
+.today.first {
+  background: var(--first-tint);
+  color: var(--accent);
+}
+.today span {
+  transition: opacity 0.3s;
+}
+.earning .today span:first-child {
+  opacity: 0;
+  transition: none;
+}
+.gain {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  background: var(--earned);
+  color: var(--bg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  animation: gain 2.4s both;
+}
+/* A soft green light behind the number while new credits land. */
+.balance:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: calc(-60 * var(--u));
+  right: calc(-50 * var(--u));
+  bottom: calc(-60 * var(--u));
+  left: calc(-50 * var(--u));
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(closest-side, rgba(60, 200, 130, 0.2), rgba(60, 200, 130, 0.06) 60%, rgba(60, 200, 130, 0));
+}
+.balance.earning:before {
+  animation: wash 2.4s ease-out;
+}
+.digit {
+  position: relative;
+  display: inline-block;
+}
+.digit.rise {
+  animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--i) * 35ms) backwards;
+}
+.digit i {
+  display: inline-block;
+  font-style: normal;
+}
+.digit .out {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  text-align: center;
+  animation: out 0.45s cubic-bezier(0.4, 0, 0.7, 0.2) both;
+}
+.digit.roll i:first-child {
+  animation: in 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.18s backwards;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.22em);
+  }
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+    color: var(--earned);
+  }
+  45% {
+    opacity: 1;
+    color: var(--earned);
+  }
+}
+@keyframes out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.5em);
+  }
+}
+@keyframes gain {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  9% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  17% {
+    transform: scale(0.985);
+  }
+  23%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes wash {
+  18%,
+  50% {
+    opacity: 1;
+  }
+}
+/* The same balance, small, among the controls during a review. */
+.purse {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-right: 14px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: var(--faint);
+  font-size: max(13px, 0.89rem);
+}
+.purse .field {
+  font-size: 1em;
+}
+.purse:hover .field {
+  color: var(--fg);
+}
+.purse sup {
+  align-self: flex-start;
+  margin-left: 1px;
+  font-size: 0.85em;
+  line-height: 1.3;
+}
+.purse .gain {
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: auto;
+  padding: 0.3em 0.85em;
+}
+.fine-print {
+  position: absolute;
+  right: var(--pad);
+  bottom: calc((var(--bottom) - 57px) / 4 - 5px);
+  font-size: 9px;
+  line-height: 10px;
+  color: var(--mute);
 }
 .standby h1 {
   font-size: calc(60 * var(--u));
@@ -519,6 +754,8 @@ h1,
 }
 .intro {
   white-space: pre-line;
+  /* Safari before 15.4 knows only the older name. */
+  word-break: break-word;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -630,6 +867,7 @@ select {
   border-radius: 8px;
   max-width: 85vw;
   width: max-content;
+  word-break: break-word;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -648,6 +886,7 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: 0 10px 40px #0002;
+  word-break: break-word;
   overflow-wrap: anywhere;
   padding: 1.35em;
 }
@@ -817,7 +1056,7 @@ pre {
   font-size: 0.91em;
 }
 @media (max-width: 880px) {
-  .stat + .stat {
+  .stat ~ .stat {
     padding-left: 3vw;
   }
   .field {
@@ -838,4 +1077,39 @@ pre {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Panels on macOS before 12.3, which has no native dialogs and so no backdrop or centering. */
+dialog.plain {
+  display: block;
+  z-index: 2;
+  overflow: auto;
+}
+.receipts.plain {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 100vmax #0b0e154d;
+}
+@media (prefers-reduced-motion: reduce) {
+  .digit,
+  .digit i,
+  .balance:before {
+    animation: none !important;
+  }
+  .digit .out {
+    display: none;
+  }
+  .gain {
+    animation-name: fade;
+  }
+}
+@keyframes fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  88% {
+    opacity: 1;
+  }
 }
