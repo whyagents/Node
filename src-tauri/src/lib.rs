@@ -8,6 +8,7 @@ mod commands;
 mod events;
 mod github;
 mod headless;
+mod look;
 mod model_kinds;
 mod p2p;
 mod state;
@@ -101,8 +102,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             setup_tray(app)?;
-            #[cfg(target_os = "macos")]
-            hide_blank_page(app)?;
+            look::restore(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -140,26 +140,9 @@ pub fn run() {
             route_audit,
             run_audit,
             approve_result,
-            migrate_legacy_jobs
+            migrate_legacy_jobs,
+            look::set_look
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
-}
-
-/// Until a page is drawn, macOS shows the web view's own white background, which flashes on a dark
-/// screen. Without it the window's background colour shows through. Nothing else changes: the
-/// page paints its own background over it.
-#[cfg(target_os = "macos")]
-fn hide_blank_page(app: &tauri::App) -> tauri::Result<()> {
-    use objc2::{msg_send, runtime::AnyObject, sel};
-    let Some(window) = app.get_webview_window("main") else {
-        return Ok(());
-    };
-    window.with_webview(|webview| unsafe {
-        let view = &*webview.inner().cast::<AnyObject>();
-        let known: bool = msg_send![view, respondsToSelector: sel!(_setDrawsBackground:)];
-        if known {
-            let _: () = msg_send![view, _setDrawsBackground: false];
-        }
-    })
 }

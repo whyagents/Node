@@ -26,7 +26,9 @@ worker that was on stays on.
 - **Double-clicking Set up worker** opens the setup and no longer starts the worker.
 - **The app remembers your model** and its provider after a restart. If that model
   isn't available, another one stands in and the app says so. Your choice returns
-  when the model does.
+  when the model does. Closing the setup without choosing changes nothing.
+- **Verified receipts** show what the reviewer and the verifier each earned. They
+  always said "Not allocated".
 - **The connection panel** lists the IDs of the peers you are connected to, and
   marks your own as **This computer**.
 - **Windows:** the second set of window buttons, which did nothing, is gone.

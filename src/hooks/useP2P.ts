@@ -123,6 +123,11 @@ export function useP2P() {
     return dashboard;
   }
 
+  // With the credits for each receipt, which take longer to read.
+  async function getCampaignReport(campaignId: string) {
+    return invoke<CampaignReportSnapshot>("get_campaign_snapshot", { campaignId });
+  }
+
   async function getCampaignSnapshot(campaignId: string) {
     if (!isTauriRuntime()) {
       throw new Error("Campaign snapshots require the native CYPHES app.");
@@ -431,6 +436,7 @@ export function useP2P() {
     loadProtocolCampaigns,
     refreshNetworkDashboard,
     getCampaignSnapshot,
+    getCampaignReport,
     listGuardianTargets,
     getGitHubAccessStatus,
     inspectGithubRepository,

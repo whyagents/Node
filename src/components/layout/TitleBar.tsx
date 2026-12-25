@@ -1,4 +1,5 @@
 import { type MouseEvent, type ReactNode, useLayoutEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { History, Moon, Sun } from "lucide-react";
 import { Info } from "./Details";
@@ -18,6 +19,8 @@ function Appearance() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#101112" : "#ffffff");
+    // The window's own colour, which shows at the edges while resizing and when the app opens.
+    if (isTauriRuntime()) invoke("set_look", { light: !dark }).catch(() => {});
   }, [dark]);
 
   return (

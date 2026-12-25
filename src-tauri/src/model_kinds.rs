@@ -129,6 +129,10 @@ pub async fn ollama(client: &reqwest::Client, endpoint: &str, models: &[OllamaMo
                 else {
                     continue;
                 };
+                // An error is not an answer: ask again at the next check.
+                if !response.status().is_success() {
+                    continue;
+                }
                 let Ok(show) = response.json::<OllamaShow>().await else {
                     continue;
                 };

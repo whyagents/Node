@@ -646,6 +646,15 @@ function AppContent() {
     return listing;
   }
 
+  function showProvider(provider: string) {
+    discoveryFloor.current = discoveryRequest.current + 1;
+    switchingProvider.current = true;
+    setRuntimeStatus(null);
+    setRuntimeModels([]);
+    setRuntimeModel("");
+    setRuntimeProvider(provider);
+  }
+
   function chooseModel(provider: string, model: string) {
     searchAllProviders.current = false;
     modelChoice.current = saveModelChoice(() => window.localStorage, modelChoice.current, provider, model);
@@ -863,7 +872,7 @@ function AppContent() {
           try {
             return [
               campaign.campaignId,
-              await p2p.getCampaignSnapshot(campaign.campaignId),
+              await p2p.getCampaignReport(campaign.campaignId),
             ] as [string, CampaignReportSnapshot];
           } catch {
             return null;
@@ -1453,7 +1462,11 @@ function AppContent() {
 
   async function refreshCampaignSnapshot(campaignId: string) {
     const snapshot = await p2p.getCampaignSnapshot(campaignId);
-    setCampaignSnapshots((current) => ({ ...current, [campaignId]: snapshot }));
+    // The quick snapshot has no credits. Keep the ones the receipt inspector has read.
+    setCampaignSnapshots((current) => ({
+      ...current,
+      [campaignId]: { ...snapshot, credits: current[campaignId]?.credits ?? [] },
+    }));
     return snapshot;
   }
 
@@ -1569,12 +1582,11 @@ function AppContent() {
         onProvider={provider => {
           // Looking at another provider is not a choice yet. That takes a model.
           searchAllProviders.current = false;
-          discoveryFloor.current = discoveryRequest.current + 1;
-          switchingProvider.current = true;
-          setRuntimeStatus(null);
-          setRuntimeModels([]);
-          setRuntimeModel("");
-          setRuntimeProvider(provider);
+          showProvider(provider);
+        }}
+        onCancel={provider => {
+          searchAllProviders.current = !modelChoice.current;
+          showProvider(provider);
         }}
         onCheck={() => refreshRuntimeModels(runtimeProvider)}
         onStart={enableWorkMode} onStop={stopWorkMode}>

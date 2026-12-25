@@ -13,6 +13,8 @@ interface Props {
   provider: string;
   listing: LocalModelList | null;
   onProvider: (provider: string) => void;
+  // Someone looked at other providers and left without choosing. Goes back to this one.
+  onCancel: (provider: string) => void;
   onModel: (model: string) => void;
   onConfirm: () => void;
   onCheck: () => Promise<unknown>;
@@ -38,18 +40,32 @@ export function WorkerControls(props: Props) {
   const answered = listing && !listing.connected && !/not reachable/i.test(listing.message) ? listing.message : "";
   const first = !configured && !enabled && !finishing;
   const providerName = provider === "ollama" ? "Ollama" : "LM Studio";
+  // The provider in use before someone looked at another one here.
+  const inUse = useRef<string | null>(null);
   function close() {
+    inUse.current = null;
     setSetup(false);
     action.current?.focus();
   }
+  // Closing without a choice puts back what was in use.
+  function cancel() {
+    if (inUse.current && inUse.current !== provider) props.onCancel(inUse.current);
+    close();
+  }
+  function pick(name: string) {
+    inUse.current = null;
+    onModel(name);
+  }
+  const onEscape = useRef(cancel);
+  onEscape.current = cancel;
   useEffect(() => {
     if (!setup) return;
     closeButton.current?.focus();
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector("dialog[open]")) close();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) onEscape.current();
     };
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [setup]);
   async function check() {
     setChecking(true);
@@ -98,13 +114,14 @@ export function WorkerControls(props: Props) {
               value={provider}
               onChange={(e) => {
                 setError("");
+                inUse.current ??= provider;
                 props.onProvider(e.target.value);
               }}
             >
               <option value="lmstudio">LM Studio</option>
               <option value="ollama">Ollama</option>
             </select>
-            <button type="button" className="icon" ref={closeButton} aria-label="Close setup" onClick={close}>
+            <button type="button" className="icon" ref={closeButton} aria-label="Close setup" onClick={cancel}>
               <X size={19} />
             </button>
           </div>
@@ -118,9 +135,9 @@ export function WorkerControls(props: Props) {
                       name="model"
                       value={name}
                       checked={model === name}
-                      onChange={() => onModel(name)}
+                      onChange={() => pick(name)}
                       // Also when it is already selected: that turns a stand-in into the choice.
-                      onClick={() => onModel(name)}
+                      onClick={() => pick(name)}
                     />
                     <span className="stack">
                       <strong>{name}</strong>
@@ -130,7 +147,7 @@ export function WorkerControls(props: Props) {
                 ))}
               </div>
             ) : (
-              <select aria-label="Local model" value={missing ? "" : model} onChange={(e) => onModel(e.target.value)}>
+              <select aria-label="Local model" value={missing ? "" : model} onChange={(e) => pick(e.target.value)}>
                 {/* A line of its own, so that picking the stand-in itself is a change too. */}
                 {missing && (
                   <option value="" disabled>

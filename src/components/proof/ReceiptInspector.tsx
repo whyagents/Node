@@ -31,7 +31,7 @@ interface ReceiptInspectorProps {
 interface ReceiptRecord {
   campaign: ProtocolAuditCampaign;
   contribution: NodeContribution;
-  credit?: CreditAllocation;
+  credits: CreditAllocation[];
   status: ReceiptInspectorMode;
   verification?: VerificationResult;
   workUnit?: AuditWorkUnit;
@@ -75,9 +75,6 @@ function buildReceiptRecords(
     const verificationByContribution = new Map(
       snapshot.verifications.map((verification) => [verification.targetContributionId, verification]),
     );
-    const creditByContribution = new Map(
-      snapshot.credits.map((credit) => [credit.contributionId, credit]),
-    );
     const workUnitById = new Map(
       snapshot.workUnits.map((workUnit) => [workUnit.workUnitId, workUnit]),
     );
@@ -88,7 +85,7 @@ function buildReceiptRecords(
         campaign,
         contribution,
         verification,
-        credit: creditByContribution.get(contribution.contributionId),
+        credits: snapshot.credits.filter((credit) => credit.contributionId === contribution.contributionId),
         workUnit: workUnitById.get(contribution.workUnitId),
         status: contributionStatus(contribution, verification),
       };
@@ -145,10 +142,16 @@ export function ReceiptInspector({
         Boolean(proof),
         Boolean(selected.contribution.receiptHash),
         independentlySigned && finalityAccepted,
-        Boolean(selected.credit),
+        selected.credits.length > 0,
       ]
     : [];
   const completedStages = stageChecks.filter(Boolean).length;
+  // One receipt pays two computers: the one that did the review and the one that checked it.
+  const creditFor = (agentId?: string) => selected?.credits.find((credit) => credit.receiverAgentId === agentId);
+  const reviewerCredit = creditFor(selected?.contribution.workerAgentId);
+  const verifierCredit = creditFor(selected?.verification?.verifierAgentId);
+  const earned = (credit?: CreditAllocation) =>
+    credit ? `${credit.total.toLocaleString()} ATP` : selected?.credits.length ? "0 ATP" : "Not allocated";
 
   return (
     <section
@@ -293,9 +296,10 @@ export function ReceiptInspector({
                     </div>
                     <h4>ATP accounting</h4>
                     <dl>
-                      <div><dt>Total</dt><dd>{selected.credit ? `${selected.credit.total} ATP` : "Not allocated"}</dd></div>
-                      <div><dt>Coverage</dt><dd>{selected.credit?.buckets?.coverage ?? 0}</dd></div>
-                      <div><dt>Finding</dt><dd>{selected.credit?.buckets?.finding ?? 0}</dd></div>
+                      <div><dt>Reviewer</dt><dd>{earned(reviewerCredit)}</dd></div>
+                      <div><dt>Verifier</dt><dd>{earned(verifierCredit)}</dd></div>
+                      <div><dt>Coverage</dt><dd>{reviewerCredit?.buckets?.coverage ?? 0}</dd></div>
+                      <div><dt>Finding</dt><dd>{reviewerCredit?.buckets?.finding ?? 0}</dd></div>
                     </dl>
                     <p className="proof-caveat">Counted from signed receipts. Credits can’t be redeemed yet.</p>
                   </section>
@@ -314,7 +318,7 @@ export function ReceiptInspector({
                     workUnit: selected.workUnit,
                     contribution: selected.contribution,
                     verification: selected.verification,
-                    credit: selected.credit,
+                    credits: selected.credits,
                   }, null, 2)}</pre>
                 </details>
               </article>

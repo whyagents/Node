@@ -68,7 +68,7 @@ export function Details({ label, children, onDismiss, anchor }: DialogProps) {
       if (closePlain) closePlain();
       else dialog.close();
       // The button that opened the panel may have made way for another one.
-      if (document.activeElement === document.body) anchor?.focus();
+      if (document.activeElement === document.body || dialog.contains(document.activeElement)) anchor?.focus();
     };
   }, [anchor]);
   return (
