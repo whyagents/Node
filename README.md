@@ -97,7 +97,7 @@ deployment. Check Windows downloads against the
 
 **[Download WHY. Node v0.17.12 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg)**
 
-The Apple Silicon build supports M1 and newer. Download the
+The Apple Silicon build supports M1 and newer. Both need macOS 12.3 or newer. Download the
 [Mac checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
 to verify the disk image before installing.
 
@@ -577,7 +577,7 @@ Artifact Two independently returns:
 
 ## Run The Desktop Node
 
-<img alt="WHY. Node verifier screen in read-only browser preview" src="docs/images/why-node-preview.jpg" width="760">
+<img alt="WHY. Node main screen" src="docs/screenshots/node/light.png" width="760">
 
 Prerequisites:
 

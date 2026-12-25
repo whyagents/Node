@@ -15,7 +15,7 @@ installers. An MSI for managed deployment is attached to the
 
 ### macOS (WHY. Node v0.17.12)
 
-1. Download the disk image for your Mac and the
+1. Download the disk image for your Mac (macOS 12.3 or newer) and the
    [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS-macOS.txt) to the same folder:
    - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg)
    - [Intel](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg)
