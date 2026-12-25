@@ -414,6 +414,8 @@ function AppContent() {
   const notice = useCyphesStore((state) => state.notice);
   const setNotice = useCyphesStore((state) => state.setNotice);
   const [campaignSnapshots, setCampaignSnapshots] = useState<Record<string, CampaignReportSnapshot>>({});
+  // For the receipt inspector, read together with their credits. Null until the first read.
+  const [receiptSnapshots, setReceiptSnapshots] = useState<Record<string, CampaignReportSnapshot> | null>(null);
   const [receiptInspectorMode, setReceiptInspectorMode] = useState<ReceiptInspectorMode | null>(null);
 
   const runtimeProviderLabel = runtimeProvider === "ollama" ? "Ollama" : "LM Studio";
@@ -858,10 +860,13 @@ function AppContent() {
         .filter(({ summary }) => {
           if (!summary) return true;
           if (receiptInspectorMode === "pending") return summary.pendingContributions > 0;
-          if (receiptInspectorMode === "penalized") return summary.parserFallbackPendingContributions > 0;
           return summary.totalContributions > 0;
         })
         .sort((a, b) => {
+          if (receiptInspectorMode === "penalized") {
+            const waiting = (item: typeof a) => Number((item.summary?.parserFallbackPendingContributions ?? 0) > 0);
+            if (waiting(a) !== waiting(b)) return waiting(b) - waiting(a);
+          }
           const latestA = a.summary?.latestActivityAt || Date.parse(a.campaign.updatedAt) || 0;
           const latestB = b.summary?.latestActivityAt || Date.parse(b.campaign.updatedAt) || 0;
           return latestB - latestA;
@@ -883,12 +888,7 @@ function AppContent() {
         const entries = loaded.filter(
           (entry): entry is [string, CampaignReportSnapshot] => Boolean(entry),
         );
-        if (entries.length > 0) {
-          setCampaignSnapshots((current) => ({
-            ...current,
-            ...Object.fromEntries(entries),
-          }));
-        }
+        setReceiptSnapshots((current) => ({ ...current, ...Object.fromEntries(entries) }));
       }
     }
     void refreshInspectorSnapshots();
@@ -1462,11 +1462,7 @@ function AppContent() {
 
   async function refreshCampaignSnapshot(campaignId: string) {
     const snapshot = await p2p.getCampaignSnapshot(campaignId);
-    // The quick snapshot has no credits. Keep the ones the receipt inspector has read.
-    setCampaignSnapshots((current) => ({
-      ...current,
-      [campaignId]: { ...snapshot, credits: current[campaignId]?.credits ?? [] },
-    }));
+    setCampaignSnapshots((current) => ({ ...current, [campaignId]: snapshot }));
     return snapshot;
   }
 
@@ -1586,7 +1582,7 @@ function AppContent() {
         }}
         onCancel={provider => {
           searchAllProviders.current = !modelChoice.current;
-          showProvider(provider);
+          if (provider !== runtimeProvider) showProvider(provider);
         }}
         onCheck={() => refreshRuntimeModels(runtimeProvider)}
         onStart={enableWorkMode} onStop={stopWorkMode}>
@@ -1625,7 +1621,7 @@ function AppContent() {
             mode={receiptInspectorMode}
             onClose={closeInspector}
             onModeChange={setReceiptInspectorMode}
-            snapshots={campaignSnapshots}
+            snapshots={receiptSnapshots}
             summary={credits === null ? "Not loaded yet." : receiptInspectorMode === "verified"
               ? `${creditSummary.total.toLocaleString()} verified ATP credits · ${provisionalCreditTotal} provisional. Credits record verified work and can’t be redeemed yet.`
               : `Estimated pending credits: ${formatCreditAmount(networkProgress.pendingGrossCredits)} awaiting verification + ${pendingReceiptMeter} in progress − ${formatCreditAmount(networkProgress.pendingPenaltyCredits)} in deductions.`}

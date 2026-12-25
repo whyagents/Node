@@ -96,13 +96,16 @@ pub fn run() {
     }
 
     let store = AtpStore::open_default().expect("failed to initialize ATP database");
+    let mut context = tauri::generate_context!();
+    look::restore(&mut context);
     tauri::Builder::default()
         .manage(P2pState::default())
         .manage(store)
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             setup_tray(app)?;
-            look::restore(app.handle());
+            #[cfg(target_os = "macos")]
+            look::hide_blank_page(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -143,6 +146,6 @@ pub fn run() {
             migrate_legacy_jobs,
             look::set_look
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

@@ -25,7 +25,8 @@ interface ReceiptInspectorProps {
   mode: ReceiptInspectorMode;
   onClose: () => void;
   onModeChange: (mode: ReceiptInspectorMode) => void;
-  snapshots: Record<string, CampaignReportSnapshot>;
+  // Null until they are read for the first time.
+  snapshots: Record<string, CampaignReportSnapshot> | null;
 }
 
 interface ReceiptRecord {
@@ -67,10 +68,10 @@ function contributionStatus(
 
 function buildReceiptRecords(
   campaigns: ProtocolAuditCampaign[],
-  snapshots: Record<string, CampaignReportSnapshot>,
+  snapshots: Record<string, CampaignReportSnapshot> | null,
 ) {
   return campaigns.flatMap((campaign) => {
-    const snapshot = snapshots[campaign.campaignId];
+    const snapshot = snapshots?.[campaign.campaignId];
     if (!snapshot) return [];
     const verificationByContribution = new Map(
       snapshot.verifications.map((verification) => [verification.targetContributionId, verification]),
@@ -327,7 +328,7 @@ export function ReceiptInspector({
         ) : (
           <div className="receipt-empty-state">
             <Fingerprint aria-hidden="true" size={28} />
-            <strong>No {mode} receipts yet</strong>
+            <strong>{campaigns.length > 0 && !snapshots ? "Reading receipts…" : `No ${mode} receipts yet`}</strong>
             <p>
               Pinned work, evidence commitments, verifier signatures, and receipt-derived ATP
               will appear here as the node participates.

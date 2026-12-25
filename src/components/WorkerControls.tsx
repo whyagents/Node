@@ -49,7 +49,7 @@ export function WorkerControls(props: Props) {
   }
   // Closing without a choice puts back what was in use.
   function cancel() {
-    if (inUse.current && inUse.current !== provider) props.onCancel(inUse.current);
+    if (inUse.current) props.onCancel(inUse.current);
     close();
   }
   function pick(name: string) {
