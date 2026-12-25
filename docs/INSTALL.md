@@ -6,7 +6,9 @@
 
 - Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
 
-Run the installer. It installs for the current user without administrator
+If an earlier version named CYPHES is installed, uninstall it first. Your identity
+and ledger stay in the `.cyphes` folder in your user folder. Keep it. Then run the
+installer. It installs for the current user without administrator
 rights and adds Start menu and desktop shortcuts. The installer is not
 code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
 **More info**, then **Run anyway**. Smart App Control blocks unsigned
@@ -27,19 +29,30 @@ installers. An MSI for managed deployment is attached to the
    ```
 
    Continue only if the file you downloaded reports `OK`.
-3. Quit CYPHES or any previous copy of WHY Node, including the menu bar app.
+3. Quit any previous copy of WHY Node, including the menu bar app. If an earlier
+   version named CYPHES is installed, quit it and move it to the Trash, so two
+   copies do not run against the same identity.
 4. Open the disk image, drag **WHY Node** to **Applications**, then eject the disk image.
 5. Launch **WHY Node** from **Applications**. The app is ad hoc signed and has
-   no Apple notarization, so macOS may block first launch.
+   no Apple notarization, so macOS may block the first launch. If it does:
+   - Open **System Settings**, choose **Privacy & Security**, scroll down, choose
+     **Open Anyway** and confirm. Your Mac may ask for your login password.
+   - On macOS 12 or older the button is in **System Preferences**, under
+     **Security & Privacy**, **General**.
+   - The button is there for about an hour after you try to open the app. If it is
+     gone, open the app again.
 
 Existing nodes reuse their identity and ledger in `~/.cyphes`. No reset is required.
-Keep that directory when upgrading. New installations start in verifier mode.
+Keep that directory when upgrading, and never share the file `identity.key` in it:
+it signs for your node. New installations start in verifier mode. After an update,
+a worker that was on stays on.
 
-For Linux, follow the [source build instructions](#native-development).
+For Linux, on a desktop, a server or WSL2, follow the
+[Linux steps in the README](../README.md#linux).
 
 ### First launch
 
-- **WHY. Node** opens as a verifier. Press Set up worker, choose
+- A new installation of **WHY. Node** opens as a verifier. Press Set up worker, choose
   a local LM Studio or Ollama chat model and press Start worker to create non-duplicate work,
   auto-claim remote work, run bounded audit skill passes, and receive
   receipt-backed ATP Credits after verifier acceptance. Press Stop worker to return

@@ -119,7 +119,7 @@ Never commit:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/atp.sqlite3
+~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
 ~/.cyphes/receipts/
 ```
 
