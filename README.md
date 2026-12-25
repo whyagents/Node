@@ -14,6 +14,11 @@
   <a href="https://why.com/">WHY.com</a>
 </p>
 
+<p align="center">
+  <img alt="WHY. Node on a Mac. The headline says On the job. The computer has checked 335 receipts today and the balance is $1.45." src="docs/screenshots/node/dark.png" width="820">
+</p>
+<p align="center"><sub>WHY. Node v0.17.13 on a Mac, with the numbers one of our own nodes recorded on 21 December 2026.</sub></p>
+
 ---
 
 WHY. Node connects desktop and headless operators to a decentralized network
@@ -62,6 +67,20 @@ final redeem ratio is subject to change. Node's signed receipts
 attest to the work and verifier decisions represented in the packet. Proofs
 that bind inference to committed model weights are a separate line of research
 in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-verification).
+
+## The app
+
+| Balance | Light |
+| --- | --- |
+| <img alt="The balance panel: 145,612 verified credits, 9,052 earned today, 1 credit is $0.00001. Credits can't be redeemed yet." src="docs/screenshots/node/balance.png" width="400"> | <img alt="The main screen in light mode" src="docs/screenshots/node/light.png" width="400"> |
+| Your verified credits and what you earned today. Credits can't be redeemed yet. | The app opens dark. Use the sun or moon button to switch. |
+
+| Set up worker | Reviewing code |
+| --- | --- |
+| <img alt="Choosing a local AI model for the worker" src="docs/screenshots/node/setup.png" width="400"> | <img alt="A review of 0x Protocol at 62 percent" src="docs/screenshots/node/review.png" width="400"> |
+| Choose a local AI model. The worker is optional. | The file being reviewed, the progress and the speed. |
+
+<sub>The two worker pictures show example numbers.</sub>
 
 ## Download
 
@@ -579,8 +598,6 @@ Artifact Two independently returns:
   blocks it. There is no Linux binary distribution or automatic updater yet.
 
 ## Run The Desktop Node
-
-<img alt="WHY. Node main screen" src="docs/screenshots/node/dark.png" width="760">
 
 Prerequisites:
 

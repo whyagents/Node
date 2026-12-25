@@ -2,6 +2,8 @@
 
 [Windows x64](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg)
 
+![WHY. Node v0.17.13 on a Mac: On the job, with a balance of $1.45](../../docs/screenshots/node/dark.png)
+
 v0.17.13 improves the screen that arrived in v0.17.12. It is optional. The network
 code, the receipt format, the ledger and the credit rules are unchanged, and it
 works together with older versions. Your identity and ledger carry over, and a
