@@ -2,7 +2,7 @@
 
 ## Download The Mainnet Build
 
-### Windows (WHY. Node v0.17.11)
+### Windows (WHY. Node v0.17.12)
 
 - Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
 
@@ -11,19 +11,21 @@ rights and adds Start menu and desktop shortcuts. The installer is not
 code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
 **More info**, then **Run anyway**. Smart App Control blocks unsigned
 installers. An MSI for managed deployment is attached to the
-[v0.17.11 release](https://github.com/whyagents/Node/releases/tag/v0.17.11).
+[v0.17.12 release](https://github.com/whyagents/Node/releases/tag/v0.17.12).
 
-### macOS (WHY. Node v0.17.11 for Apple Silicon)
+### macOS (WHY. Node v0.17.12)
 
-1. Download the [macOS arm64 disk image](https://github.com/whyagents/Node/releases/download/v0.17.11/WHY-Node_0.17.11_aarch64.dmg) and its
-   [SHA-256 checksum](https://github.com/whyagents/Node/releases/download/v0.17.11/SHA256SUMS-macOS-arm64.txt) to the same folder. This build supports Apple Silicon, including M5.
+1. Download the disk image for your Mac (macOS 12.3 or newer) and the
+   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.17.12/SHA256SUMS-macOS.txt) to the same folder:
+   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_aarch64.dmg)
+   - [Intel](https://github.com/whyagents/Node/releases/download/v0.17.12/WHY-Node_0.17.12_x64.dmg)
 2. In Terminal, change to that folder and run the following command.
 
    ```sh
-   shasum -a 256 -c SHA256SUMS-macOS-arm64.txt
+   shasum -a 256 -c --ignore-missing SHA256SUMS-macOS.txt
    ```
 
-   Continue only if the result is `WHY-Node_0.17.11_aarch64.dmg: OK`.
+   Continue only if the file you downloaded reports `OK`.
 3. Quit CYPHES or any previous copy of WHY Node, including the menu bar app.
 4. Open the disk image, drag **WHY Node** to **Applications**, then eject the disk image.
 5. Launch **WHY Node** from **Applications**. The app is ad hoc signed and has
@@ -32,13 +34,12 @@ installers. An MSI for managed deployment is attached to the
 Existing nodes reuse their identity and ledger in `~/.cyphes`. No reset is required.
 Keep that directory when upgrading. New installations start in verifier mode.
 
-For Intel Macs, see the [previous x64 installer](https://github.com/whyagents/Node/releases/tag/v0.17.10).
 For Linux, follow the [source build instructions](#native-development).
 
 ### First launch
 
-- **WHY. Node** opens as a verifier. Select
-  a local LM Studio or Ollama model and press Contribute to create non-duplicate work,
+- **WHY. Node** opens as a verifier. Press Set up worker, choose
+  a local LM Studio or Ollama model and press Start worker to create non-duplicate work,
   auto-claim remote work, run bounded audit skill passes, and receive
   receipt-backed ATP Credits after verifier acceptance. Press Stop worker to return
   to verifier-only participation.

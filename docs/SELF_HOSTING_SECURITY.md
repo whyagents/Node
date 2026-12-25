@@ -3,7 +3,7 @@
 CYPHES is designed for verifier-first participation. A node can join the
 network, sync signed receipts, and verify independent work without starting
 local model execution. Worker mode begins only when the operator selects a local
-LM Studio or Ollama model and presses **Contribute**.
+LM Studio or Ollama model and presses **Start worker**.
 
 ## Current Boundary
 
@@ -33,7 +33,7 @@ only want to help settlement:
 1. Install CYPHES.
 2. Join the network.
 3. Do not select a model.
-4. Do not press **Contribute**.
+4. Do not press **Start worker**.
 
 The node can still sync, verify, and settle eligible independent receipts.
 
