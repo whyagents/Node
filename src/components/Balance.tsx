@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Item } from "./layout/Details";
-import { balanceParts, CREDIT_RATE, formatBalance } from "@/lib/balance";
+import { balanceWidth, CREDIT_RATE, formatBalance, shownBalance } from "@/lib/balance";
 
 // How long "+$0.00004" stays before the pill shows the day's total again.
 const GAIN_MS = 2400;
@@ -45,15 +45,17 @@ function Digit({ char, order }: { char: string; order: number }) {
 }
 
 function Amount({ credits }: { credits: number }) {
-  const { whole, tail, width } = balanceParts(credits);
-  // Counted from the right, so digits keep their place when the amount gets longer.
-  const digits = (text: string, from: number) =>
-    [...text].map((char, i) => <Digit key={text.length - i} char={char} order={from + i} />);
+  const shown = shownBalance(credits);
+  const digits = shown.slice(1);
   return (
-    <span className="amount" style={{ "--em": width } as CSSProperties}>
+    <span className="amount" style={{ "--em": balanceWidth(shown) } as CSSProperties}>
       <span className="sign">$</span>
-      <span>{digits(whole, 0)}</span>
-      <span className="tail">{digits(tail, whole.length)}</span>
+      {/* Counted from the right, so digits keep their place when the amount gets longer. */}
+      <span>
+        {[...digits].map((char, i) => (
+          <Digit key={digits.length - i} char={char} order={i} />
+        ))}
+      </span>
       <sup>*</sup>
     </span>
   );
@@ -96,7 +98,7 @@ export function Balance({ credits, today, gain, open, onOpen, place, small, tigh
       ref={place}
       className={(small ? "purse" : "balance") + (tight ? " tight" : "") + (earning ? " earning" : "")}
       title="Balance"
-      aria-label={`Balance${credits === null ? "" : " " + formatBalance(credits)}. ${note}`}
+      aria-label={`Balance${credits === null ? "" : " " + shownBalance(credits)}. ${note}`}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={onOpen}

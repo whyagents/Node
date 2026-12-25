@@ -1577,7 +1577,7 @@ function AppContent() {
             <span className="measure">{reviewing ? <>{currentTokensPerSecond.toFixed(1)}<small>tok/s</small></> : credits === null ? "—" : checks.toLocaleString()}</span>
           </>}>
             {reviewing ? <p>Tokens per second measures how quickly the local model generates text. The last reported speed stays visible after a run.</p>
-              : <p>{credits === null ? "Not loaded yet." : `This computer has checked ${checks.toLocaleString()} receipt${checks === 1 ? "" : "s"} today.`} Automatic verification stays on when the AI worker is off.</p>}
+              : <p>{credits === null ? "Not loaded yet." : `Your computer has checked ${checks.toLocaleString()} receipt${checks === 1 ? "" : "s"} today.`} Automatic verification stays on when the AI worker is off.</p>}
           </Info>
           <button type="button" className="stat" aria-haspopup="dialog" onClick={() => setReceiptInspectorMode("verified")}>
             <span className="field">Verified credits <ChevronRight size={15}/></span>

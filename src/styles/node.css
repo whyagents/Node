@@ -558,17 +558,6 @@ h1,
   margin-right: 0.08em;
   font-size: 0.42em;
 }
-.balance .tail {
-  margin-left: 0.11em;
-  font-size: 0.4em;
-  letter-spacing: 0;
-}
-/* The digits that change most keep one width, so the rest stands still. */
-.tail .digit {
-  width: 0.58em;
-  text-align: center;
-}
-.tail,
 .amount sup,
 .amount.none {
   color: var(--mute);
@@ -576,10 +565,12 @@ h1,
 .amount sup {
   font-weight: 400;
 }
+/* It hangs outside, so the digits line up with what is below them. */
 .balance sup {
   position: relative;
-  top: -0.62em;
-  margin-left: 0.08em;
+  top: -2.7em;
+  left: 0.2em;
+  width: 0;
   font-size: max(12px, 0.2em);
   vertical-align: baseline;
 }

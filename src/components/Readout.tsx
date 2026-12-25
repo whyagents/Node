@@ -113,8 +113,8 @@ export function readoutFor(s: ReadoutState) {
       };
     return {
       phase: "Worker on",
-      title: "Waiting for work",
-      text: "WHY will start the next available review automatically. Receipt checks are on.",
+      title: "Ready for work",
+      text: "Your computer will start the next review by itself.\nIt keeps checking receipts too.",
     };
   }
   if (s.total && s.waiting) {
@@ -128,14 +128,14 @@ export function readoutFor(s: ReadoutState) {
   if (!s.checks && s.participated)
     return {
       phase: "Automatic checks on",
-      title: "Worker off",
-      text: "Your computer will keep checking new receipts. Start the worker to review code again.",
+      title: "Ready for work",
+      text: "Your computer will keep checking new receipts.\nStart the worker to review code again.",
     };
   if (!s.checks && s.returning)
     return {
       phase: "Automatic checks on",
-      title: "Checks up to date",
-      text: "No new receipts yet today.\nWHY will check them automatically.",
+      title: "Ready for work",
+      text: "No new receipts yet today.\nYour computer will check the next one by itself.",
     };
   if (!s.checks)
     return {
@@ -145,12 +145,12 @@ export function readoutFor(s: ReadoutState) {
     };
   return {
     phase: "Automatic checks on",
-    title: s.checks === 1 ? "First check today" : "Checks up to date",
+    title: "On the job",
     text:
-      "This computer has checked " +
+      "Your computer has checked " +
       s.checks.toLocaleString() +
       (s.checks === 1 ? " receipt" : " receipts") +
-      " today.\nWHY will check new receipts automatically.",
+      " today.\nIt’s ready for the next one.",
   };
 }
 

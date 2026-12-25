@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceParts, CREDIT_RATE, formatBalance } from "./balance";
+import { balanceWidth, CREDIT_RATE, formatBalance, shownBalance } from "./balance";
 
 describe("the balance", () => {
   it("counts one credit as $0.00001 without rounding", () => {
@@ -9,12 +9,21 @@ describe("the balance", () => {
     expect(formatBalance(145_612)).toBe("$1.45612");
     expect(formatBalance(123_456_789)).toBe("$1,234.56789");
   });
-  it("splits the amount for the screen and leaves longer ones more room", () => {
-    expect(balanceParts(145612)).toMatchObject({ whole: "1.45", tail: "612" });
-    expect(balanceParts(0)).toMatchObject({ whole: "0.00", tail: "000" });
-    expect(balanceParts(1234567890)).toMatchObject({ whole: "12,345.67", tail: "890" });
-    expect(balanceParts(1234567890).width).toBeGreaterThan(balanceParts(145612).width);
-    for (const credits of [0, 7, 145612, 99999999, 1234567890])
-      expect("$" + balanceParts(credits).whole + balanceParts(credits).tail).toBe(formatBalance(credits));
+  it("shows dollars and cents, and never more than there is", () => {
+    expect(shownBalance(0)).toBe("$0.00");
+    expect(shownBalance(1000)).toBe("$0.01");
+    expect(shownBalance(145_612)).toBe("$1.45");
+    expect(shownBalance(145_999)).toBe("$1.45");
+    expect(shownBalance(1_234_567_890)).toBe("$12,345.67");
+    for (let credits = 1000; credits < 400_000; credits += 1000)
+      expect(shownBalance(credits)).toBe("$" + (credits / 100_000).toFixed(2));
+  });
+  it("shows the first credits, which are less than a cent", () => {
+    expect(shownBalance(40)).toBe("$0.00040");
+    expect(shownBalance(999)).toBe("$0.00999");
+  });
+  it("leaves longer amounts more room", () => {
+    expect(balanceWidth("$1.45")).toBe(balanceWidth("$0.00"));
+    expect(balanceWidth("$12,345.67")).toBeGreaterThan(balanceWidth("$1.45"));
   });
 });

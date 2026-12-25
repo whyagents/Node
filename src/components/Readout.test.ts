@@ -30,6 +30,7 @@ describe("Node window status", () => {
   });
   it("starts in automatic verification without requiring a model", () => {
     expect(readoutFor(online).title).toBe("Welcome to WHY.");
+    expect(readoutFor({ ...online, checks: 1 }).title).toBe("On the job");
     expect(readoutFor({ ...online, checks: 1 }).text).toContain("1 receipt today");
   });
   it("shows a pending network check separately from a local review", () => {
@@ -41,7 +42,7 @@ describe("Node window status", () => {
   it("distinguishes missing models and idle workers from active reviews", () => {
     const worker = { ...online, worker: true };
     expect(readoutFor(worker).title).toBe("Choose a model");
-    expect(readoutFor({ ...worker, hasModel: true }).title).toBe("Waiting for work");
+    expect(readoutFor({ ...worker, hasModel: true }).title).toBe("Ready for work");
     expect(readoutFor({ ...worker, reviewing: true, progress: 67 }).percent).toBe(67);
   });
   it("says why an idle worker is not reviewing", () => {
@@ -54,14 +55,14 @@ describe("Node window status", () => {
   });
   it("keeps the current review visible until the worker finishes", () => {
     expect(readoutFor({ ...online, reviewing: true }).phase).toBe("Finishing review");
-    expect(readoutFor({ ...online, participated: true }).title).toBe("Worker off");
+    expect(readoutFor({ ...online, participated: true }).text).toContain("Start the worker");
   });
   it("says so when the network cannot be reached, but keeps a running review on screen", () => {
     expect(readoutFor({ ...online, offline: true }).phase).toBe("Offline");
     expect(readoutFor({ ...online, offline: true, worker: true, reviewing: true }).phase).toBe("Reviewing code");
   });
   it("does not call the worker off for someone who only checks receipts", () => {
-    expect(readoutFor({ ...online, returning: true }).title).toBe("Checks up to date");
+    expect(readoutFor({ ...online, returning: true }).text).not.toContain("worker");
   });
   it("leaves the balance in its place while receipts are checked", () => {
     const checking = readoutFor({ ...online, verified: 4538, total: 4550, waiting: 12, progress: 100 });

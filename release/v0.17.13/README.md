@@ -9,10 +9,13 @@ worker that was on stays on.
 
 ## What is new
 
-- **Balance.** The main screen shows your verified credits in dollars, at
-  1 credit = $0.00001, and what you earned today. When credits arrive, the amount
-  rolls to its new value. During a review the balance moves to the top. Credits
-  can't be redeemed yet, and the final redeem ratio is subject to change.
+- **Balance.** The main screen shows your verified credits in dollars and cents, at
+  1 credit = $0.00001, and what you earned today. Below one cent it shows every
+  decimal. New credits show up in a green label. During a review the balance moves
+  to the top. Credits can't be redeemed yet, and the final redeem ratio is subject
+  to change.
+- **Plainer headlines.** The screen speaks about your computer as a worker: "Ready
+  for work" until the first receipt of the day, then "On the job".
 - **Dark by default.** Use the sun or moon button to switch. If you already chose
   light, the app stays light.
 - **One view.** The logo and the controls now sit on the main view. The separate
