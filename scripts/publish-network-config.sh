@@ -10,7 +10,7 @@ public_addr="${1%/}"
 peer_id="$2"
 status="${3:-online}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-target="$root/network/bootstrap.json"
+target="$root/network/why-mainnet.json"
 
 if [[ "$public_addr" == */p2p/* ]]; then
   echo "public address must not include /p2p/PEER_ID" >&2

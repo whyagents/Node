@@ -11,7 +11,7 @@ export const WORK_UNIT_FAILURE_RETRY_MS = 15 * 60 * 1000;
 export const MAX_WORK_UNIT_FAILURES = 6;
 /** Records untouched for this long are dropped, so the store cannot grow without bound. */
 export const WORK_UNIT_FAILURE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
-export const WORK_UNIT_FAILURES_STORAGE_KEY = "cyphes.autoWorkUnitFailures.v1";
+export const WORK_UNIT_FAILURES_STORAGE_KEY = "why.mainnet.autoWorkUnitFailures.v1";
 
 export type WorkUnitFailureRecord = {
   failures: number;

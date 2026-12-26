@@ -65,8 +65,8 @@ protocol-specific checklist items.
 
 ## Autonomous Guardian Loop
 
-v0.16.1 makes the main CYPHES node verifier-first by default and uses the
-`cyphes-final-testnet-v0.16.0` Final Testnet database marker. Worker mode enables
+The main node has been verifier-first by default since v0.16.1. Since v0.18.1 it
+uses the `why-mainnet-v1` database marker. Worker mode enables
 local model work and autonomous campaign seeding until Stop worker is pressed:
 
 - **Auto Worker** claims one open remote work unit, runs the selected local

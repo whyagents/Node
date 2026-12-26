@@ -132,7 +132,10 @@ export function BalancePanel({ credits, today, anchor, onDismiss }: BalancePanel
       <Item name="Verified credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
       {credits !== null && <Item name="Earned today">{today.toLocaleString()}</Item>}
       <Item name="Rate">{CREDIT_RATE}</Item>
-      <p>Credits can’t be redeemed yet. Final redeem ratio subject to change.</p>
+      <p>
+        This is this computer’s own estimate. The WHY record keeper holds the official count. Credits can’t be redeemed
+        yet. Final redeem ratio subject to change.
+      </p>
     </Details>
   );
 }

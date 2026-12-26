@@ -1,6 +1,8 @@
 services:
   relay:
-    build: .
+    build:
+      context: ..
+      dockerfile: relay/Dockerfile
     restart: unless-stopped
     environment:
       CYPHES_RELAY_DATA_DIR: /var/lib/cyphes-relay

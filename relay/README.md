@@ -5,6 +5,10 @@ Ed25519 identity. It stores only that identity and in-memory rendezvous
 registrations. It does not store ATP work orders, contracts, results, or
 receipts.
 
+The container also runs the [WHY record keeper](../keeper/README.md) beside the
+relay, on TCP port `4002`, and publishes the official count on port `8080`. Its
+book is in the `keeper` folder of the same volume. Run one machine only.
+
 Run it on a public host with TCP and UDP port `4001` open:
 
 ```bash
@@ -72,7 +76,7 @@ sudo ./deploy/install-systemd.sh \
 
 Create an `A` or `AAAA` record for `relay.cyphes.com`, open `4001/tcp` and
 `4001/udp`, and run `cyphes-network-smoke` from a different network. Only then
-publish the address in `../network/bootstrap.json`.
+publish the address in `../network/why-mainnet.json`.
 
 ## Fly.io Bootstrap
 
@@ -88,7 +92,7 @@ curl -L https://fly.io/install.sh | sh
 
 The script creates the app, one-gigabyte identity volume, and dedicated IPv4;
 deploys the container; reads the stable relay peer ID; runs the automatic
-two-node smoke test; and prepares `../network/bootstrap.json`. The optional
+two-node smoke test; and prepares `../network/why-mainnet.json`. The optional
 fifth argument is the public DNS hostname advertised by the relay.
 
 Fly requires a dedicated IPv4 for raw TCP without Fly TLS termination. The

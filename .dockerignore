@@ -1,0 +1,8 @@
+*
+!protocol/skills
+!src-tauri/src/atp.rs
+!src-tauri/src/audit_labor.rs
+!src-tauri/src/audit_profile.rs
+!keeper
+!relay
+**/target

@@ -1,0 +1,22 @@
+[package]
+name = "why-keeper"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "WHY record keeper: listens to the WHY Node network and keeps the one official count"
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+futures = "0.3"
+libp2p = { version = "0.56", features = ["dns", "identify", "json", "macros", "noise", "ping", "rendezvous", "request-response", "tcp", "tokio", "yamux"] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_jcs = "0.2"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+debug = 0

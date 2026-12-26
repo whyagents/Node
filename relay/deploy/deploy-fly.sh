@@ -89,11 +89,12 @@ fi
 public_addr="/${dns_protocol}/${public_host}/tcp/4001"
 
 "$fly_bin" deploy \
-  "$root/relay" \
+  "$root" \
   --app "$app" \
   --config "$config" \
   --primary-region "$region" \
   --env "CYPHES_RELAY_PUBLIC_ADDR=$public_addr" \
+  --env "KEEPER_PUBLIC_ADDR=/${dns_protocol}/${public_host}/tcp/4002" \
   --ha=false \
   --yes
 
@@ -159,6 +160,6 @@ fi
 echo
 echo "CYPHES network endpoint passed automatic discovery."
 echo "Bootstrap address: $bootstrap_addr"
-echo "Manifest prepared at: $root/network/bootstrap.json"
+echo "Manifest prepared at: $root/network/why-mainnet.json"
 echo
-echo "Commit and publish network/bootstrap.json only after reviewing this output."
+echo "Commit and publish network/why-mainnet.json only after reviewing this output."

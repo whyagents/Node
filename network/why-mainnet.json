@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "network": "why-mainnet-v1",
+  "operator": "WHY",
+  "status": "online",
+  "relayAddr": "/dns4/relay.cyphes.com/tcp/4001/p2p/12D3KooWPXJ3VkZt88hTwo1YsqB1fSokLRjgcHc1FRRPawgqc2oQ",
+  "rendezvousAddr": "/dns4/relay.cyphes.com/tcp/4001/p2p/12D3KooWPXJ3VkZt88hTwo1YsqB1fSokLRjgcHc1FRRPawgqc2oQ",
+  "rendezvousNamespace": "why.mainnet.v1",
+  "updatedAt": "2026-12-26T00:00:00Z"
+}
