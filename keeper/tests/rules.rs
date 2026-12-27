@@ -251,6 +251,36 @@ fn tampering_false_dates_invented_jobs_and_missing_claims_are_refused() {
     assert_eq!(take(&mut book, &w), Taken::Stored);
 }
 
+/// What is paid can never be removed, so an endless id would stay in the count.
+#[test]
+fn ids_no_app_would_make_are_not_taken() {
+    let (mut book, a, b) = (fresh(), key(1), key(2));
+    let w = work(&a, &project(&a), 0, Answer::default());
+    for odd in ["x".repeat(201), "a b".into(), "a\nb".into(), "ü".into()] {
+        // A dishonest worker can leave out the optional proof, which repeats the ids.
+        let result = resign(&a, &w.0, |r| {
+            r.cognition_proof = None;
+            r.contribution_id = odd.clone();
+        });
+        let mut other = work(&a, &project(&a), 0, Answer::default());
+        other.0 = resign(&a, &other.0, |r| {
+            r.cognition_proof = None;
+            r.work_unit_id = odd.clone();
+        });
+        let mut verdict = check(&b, &w.0, "accepted");
+        verdict.verification_id = odd.clone();
+        for taken in [
+            book.take_result(&result, std::slice::from_ref(&w.1), now_ms()),
+            book.take_result(&other.0, &[other.1], now_ms()),
+            book.take_check(&verdict, now_ms()),
+        ] {
+            assert_eq!(taken.unwrap(), Taken::Skipped("not a usable id"));
+        }
+        assert!(book.wanted_results(&[odd], 16).unwrap().is_empty());
+    }
+    assert_eq!(take(&mut book, &w), Taken::Stored);
+}
+
 #[test]
 fn only_the_seven_jobs_of_a_project_exist() {
     use why_keeper::rules::job_credits;

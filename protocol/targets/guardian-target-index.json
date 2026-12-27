@@ -516,7 +516,7 @@
       ]
     },
     {
-      "targetId": "guardian-004-compound-v3-contracts-comet-sol",
+      "targetId": "guardian-004-compound-v3-contracts-cometext-sol",
       "protocolName": "Compound V3",
       "source": [
         "manual-curated",
@@ -535,7 +535,7 @@
         "https://github.com/compound-finance/comet"
       ],
       "contractPaths": [
-        "contracts/Comet.sol"
+        "contracts/CometExt.sol"
       ],
       "docsUrl": "https://docs.compound.finance/",
       "securityUrl": "https://github.com/compound-finance/comet",
@@ -550,14 +550,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/Comet.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/CometExt.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 129,
-      "scopeText": "Focused path: contracts/Comet.sol\nProtocol: Compound V3\nCategory: Lending\nChains: Ethereum, Base, Arbitrum\nStatic TVL/risk rank seed: 4\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Compound V3 focused path contracts/Comet.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/CometExt.sol\nProtocol: Compound V3\nCategory: Lending\nChains: Ethereum, Base, Arbitrum\nStatic TVL/risk rank seed: 4\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Compound V3 focused path contracts/CometExt.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 321,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -1337,7 +1337,7 @@
       ]
     },
     {
-      "targetId": "guardian-010-rocket-pool-contracts-contract-rocketdepositpool-sol",
+      "targetId": "guardian-010-rocket-pool-contracts-contract-node-rocketnodedeposit-sol",
       "protocolName": "Rocket Pool",
       "source": [
         "manual-curated",
@@ -1354,7 +1354,7 @@
         "https://github.com/rocket-pool/rocketpool"
       ],
       "contractPaths": [
-        "contracts/contract/RocketDepositPool.sol"
+        "contracts/contract/node/RocketNodeDeposit.sol"
       ],
       "docsUrl": "https://docs.rocketpool.net/",
       "securityUrl": "https://github.com/rocket-pool/rocketpool",
@@ -1369,14 +1369,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/contract/RocketDepositPool.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/contract/node/RocketNodeDeposit.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 123,
-      "scopeText": "Focused path: contracts/contract/RocketDepositPool.sol\nProtocol: Rocket Pool\nCategory: Liquid Staking\nChains: Ethereum\nStatic TVL/risk rank seed: 10\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Rocket Pool focused path contracts/contract/RocketDepositPool.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/contract/node/RocketNodeDeposit.sol\nProtocol: Rocket Pool\nCategory: Liquid Staking\nChains: Ethereum\nStatic TVL/risk rank seed: 10\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Rocket Pool focused path contracts/contract/node/RocketNodeDeposit.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 311,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -1387,28 +1387,27 @@
       ]
     },
     {
-      "targetId": "guardian-011-synthetix-contracts-synthetix-sol",
-      "protocolName": "Synthetix",
+      "targetId": "guardian-011-aerodrome-contracts-pool-sol",
+      "protocolName": "Aerodrome",
       "source": [
         "manual-curated",
         "github",
         "defillama"
       ],
-      "category": "Derivatives",
+      "category": "DEX",
       "chains": [
-        "Ethereum",
-        "Optimism"
+        "Base"
       ],
       "tvlRiskRank": 11,
-      "repoUrl": "https://github.com/Synthetixio/synthetix",
+      "repoUrl": "https://github.com/aerodrome-finance/contracts",
       "repoUrls": [
-        "https://github.com/Synthetixio/synthetix"
+        "https://github.com/aerodrome-finance/contracts"
       ],
       "contractPaths": [
-        "contracts/Synthetix.sol"
+        "contracts/Pool.sol"
       ],
-      "docsUrl": "https://docs.synthetix.io/",
-      "securityUrl": "https://github.com/Synthetixio/synthetix",
+      "docsUrl": "https://aerodrome.finance/docs",
+      "securityUrl": "https://github.com/aerodrome-finance/contracts",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -1420,26 +1419,25 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/Synthetix.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/Pool.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 122,
-      "scopeText": "Focused path: contracts/Synthetix.sol\nProtocol: Synthetix\nCategory: Derivatives\nChains: Ethereum, Optimism\nStatic TVL/risk rank seed: 11\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Synthetix focused path contracts/Synthetix.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/Pool.sol\nProtocol: Aerodrome\nCategory: DEX\nChains: Base\nStatic TVL/risk rank seed: 11\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aerodrome focused path contracts/Pool.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 309,
       "cadence": "commit-diff-watch",
       "tags": [
         "defi",
-        "derivatives",
-        "ethereum",
-        "optimism",
+        "dex",
+        "base",
         "solidity"
       ]
     },
     {
-      "targetId": "guardian-009-lido-contracts-0-8-9-steth-sol",
+      "targetId": "guardian-009-lido-contracts-0-4-24-steth-sol",
       "protocolName": "Lido",
       "source": [
         "manual-curated",
@@ -1456,7 +1454,7 @@
         "https://github.com/lidofinance/core"
       ],
       "contractPaths": [
-        "contracts/0.8.9/StETH.sol"
+        "contracts/0.4.24/StETH.sol"
       ],
       "docsUrl": "https://docs.lido.fi/",
       "securityUrl": "https://github.com/lidofinance/core",
@@ -1471,14 +1469,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/0.8.9/StETH.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/0.4.24/StETH.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 121,
-      "scopeText": "Focused path: contracts/0.8.9/StETH.sol\nProtocol: Lido\nCategory: Liquid Staking\nChains: Ethereum\nStatic TVL/risk rank seed: 9\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Lido focused path contracts/0.8.9/StETH.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/0.4.24/StETH.sol\nProtocol: Lido\nCategory: Liquid Staking\nChains: Ethereum\nStatic TVL/risk rank seed: 9\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Lido focused path contracts/0.4.24/StETH.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 313,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -1489,7 +1487,7 @@
       ]
     },
     {
-      "targetId": "guardian-012-frax-src-contracts-frax-frax-sol",
+      "targetId": "guardian-012-frax-src-hardhat-contracts-frax-frax-sol",
       "protocolName": "Frax",
       "source": [
         "manual-curated",
@@ -1507,7 +1505,7 @@
         "https://github.com/FraxFinance/frax-solidity"
       ],
       "contractPaths": [
-        "src/contracts/Frax/Frax.sol"
+        "src/hardhat/contracts/Frax/Frax.sol"
       ],
       "docsUrl": "https://docs.frax.finance/",
       "securityUrl": "https://github.com/FraxFinance/frax-solidity",
@@ -1522,14 +1520,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of src/contracts/Frax/Frax.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of src/hardhat/contracts/Frax/Frax.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 121,
-      "scopeText": "Focused path: src/contracts/Frax/Frax.sol\nProtocol: Frax\nCategory: Stablecoin\nChains: Ethereum, Fraxtal\nStatic TVL/risk rank seed: 12\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Frax focused path src/contracts/Frax/Frax.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: src/hardhat/contracts/Frax/Frax.sol\nProtocol: Frax\nCategory: Stablecoin\nChains: Ethereum, Fraxtal\nStatic TVL/risk rank seed: 12\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Frax focused path src/hardhat/contracts/Frax/Frax.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 308,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -1541,7 +1539,7 @@
       ]
     },
     {
-      "targetId": "guardian-010-rocket-pool-contracts-contract-rocketminipoolmanager-sol",
+      "targetId": "guardian-010-rocket-pool-contracts-contract-megapool-rocketmegapoolmanager-sol",
       "protocolName": "Rocket Pool",
       "source": [
         "manual-curated",
@@ -1558,7 +1556,7 @@
         "https://github.com/rocket-pool/rocketpool"
       ],
       "contractPaths": [
-        "contracts/contract/RocketMinipoolManager.sol"
+        "contracts/contract/megapool/RocketMegapoolManager.sol"
       ],
       "docsUrl": "https://docs.rocketpool.net/",
       "securityUrl": "https://github.com/rocket-pool/rocketpool",
@@ -1573,14 +1571,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/contract/RocketMinipoolManager.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/contract/megapool/RocketMegapoolManager.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 120,
-      "scopeText": "Focused path: contracts/contract/RocketMinipoolManager.sol\nProtocol: Rocket Pool\nCategory: Liquid Staking\nChains: Ethereum\nStatic TVL/risk rank seed: 10\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Rocket Pool focused path contracts/contract/RocketMinipoolManager.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/contract/megapool/RocketMegapoolManager.sol\nProtocol: Rocket Pool\nCategory: Liquid Staking\nChains: Ethereum\nStatic TVL/risk rank seed: 10\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Rocket Pool focused path contracts/contract/megapool/RocketMegapoolManager.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 311,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -1641,26 +1639,25 @@
       ]
     },
     {
-      "targetId": "guardian-011-synthetix-repository",
-      "protocolName": "Synthetix",
+      "targetId": "guardian-011-aerodrome-repository",
+      "protocolName": "Aerodrome",
       "source": [
         "manual-curated",
         "github",
         "defillama"
       ],
-      "category": "Derivatives",
+      "category": "DEX",
       "chains": [
-        "Ethereum",
-        "Optimism"
+        "Base"
       ],
       "tvlRiskRank": 11,
-      "repoUrl": "https://github.com/Synthetixio/synthetix",
+      "repoUrl": "https://github.com/aerodrome-finance/contracts",
       "repoUrls": [
-        "https://github.com/Synthetixio/synthetix"
+        "https://github.com/aerodrome-finance/contracts"
       ],
       "contractPaths": [],
-      "docsUrl": "https://docs.synthetix.io/",
-      "securityUrl": "https://github.com/Synthetixio/synthetix",
+      "docsUrl": "https://aerodrome.finance/docs",
+      "securityUrl": "https://github.com/aerodrome-finance/contracts",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -1678,15 +1675,14 @@
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 119,
-      "scopeText": "Focused path: repository root\nProtocol: Synthetix\nCategory: Derivatives\nChains: Ethereum, Optimism\nStatic TVL/risk rank seed: 11\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Synthetix repository root for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: repository root\nProtocol: Aerodrome\nCategory: DEX\nChains: Base\nStatic TVL/risk rank seed: 11\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aerodrome repository root for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 291,
       "cadence": "commit-diff-watch",
       "tags": [
         "defi",
-        "derivatives",
-        "ethereum",
-        "optimism",
+        "dex",
+        "base",
         "repository"
       ]
     },
@@ -1791,7 +1787,7 @@
       ]
     },
     {
-      "targetId": "guardian-015-sushi-protocols-sushiswap-contracts-uniswapv2pair-sol",
+      "targetId": "guardian-015-sushi-contracts-uniswapv2pair-sol",
       "protocolName": "Sushi",
       "source": [
         "manual-curated",
@@ -1805,15 +1801,15 @@
         "Polygon"
       ],
       "tvlRiskRank": 15,
-      "repoUrl": "https://github.com/sushiswap/sushiswap",
+      "repoUrl": "https://github.com/sushiswap/v2-core",
       "repoUrls": [
-        "https://github.com/sushiswap/sushiswap"
+        "https://github.com/sushiswap/v2-core"
       ],
       "contractPaths": [
-        "protocols/sushiswap/contracts/UniswapV2Pair.sol"
+        "contracts/UniswapV2Pair.sol"
       ],
       "docsUrl": "https://docs.sushi.com/",
-      "securityUrl": "https://github.com/sushiswap/sushiswap",
+      "securityUrl": "https://github.com/sushiswap/v2-core",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -1825,14 +1821,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of protocols/sushiswap/contracts/UniswapV2Pair.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/UniswapV2Pair.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 6,
       "priorityScore": 118,
-      "scopeText": "Focused path: protocols/sushiswap/contracts/UniswapV2Pair.sol\nProtocol: Sushi\nCategory: DEX\nChains: Ethereum, Arbitrum, Polygon\nStatic TVL/risk rank seed: 15\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Sushi focused path protocols/sushiswap/contracts/UniswapV2Pair.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/UniswapV2Pair.sol\nProtocol: Sushi\nCategory: DEX\nChains: Ethereum, Arbitrum, Polygon\nStatic TVL/risk rank seed: 15\nCriticality: 6/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Sushi focused path contracts/UniswapV2Pair.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 303,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -2059,13 +2055,13 @@
         "Polygon"
       ],
       "tvlRiskRank": 15,
-      "repoUrl": "https://github.com/sushiswap/sushiswap",
+      "repoUrl": "https://github.com/sushiswap/v2-core",
       "repoUrls": [
-        "https://github.com/sushiswap/sushiswap"
+        "https://github.com/sushiswap/v2-core"
       ],
       "contractPaths": [],
       "docsUrl": "https://docs.sushi.com/",
-      "securityUrl": "https://github.com/sushiswap/sushiswap",
+      "securityUrl": "https://github.com/sushiswap/v2-core",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -2251,28 +2247,27 @@
       ]
     },
     {
-      "targetId": "guardian-011-synthetix-contracts-issuer-sol",
-      "protocolName": "Synthetix",
+      "targetId": "guardian-011-aerodrome-contracts-voter-sol",
+      "protocolName": "Aerodrome",
       "source": [
         "manual-curated",
         "github",
         "defillama"
       ],
-      "category": "Derivatives",
+      "category": "DEX",
       "chains": [
-        "Ethereum",
-        "Optimism"
+        "Base"
       ],
       "tvlRiskRank": 11,
-      "repoUrl": "https://github.com/Synthetixio/synthetix",
+      "repoUrl": "https://github.com/aerodrome-finance/contracts",
       "repoUrls": [
-        "https://github.com/Synthetixio/synthetix"
+        "https://github.com/aerodrome-finance/contracts"
       ],
       "contractPaths": [
-        "contracts/Issuer.sol"
+        "contracts/Voter.sol"
       ],
-      "docsUrl": "https://docs.synthetix.io/",
-      "securityUrl": "https://github.com/Synthetixio/synthetix",
+      "docsUrl": "https://aerodrome.finance/docs",
+      "securityUrl": "https://github.com/aerodrome-finance/contracts",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -2284,21 +2279,20 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/Issuer.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/Voter.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 113,
-      "scopeText": "Focused path: contracts/Issuer.sol\nProtocol: Synthetix\nCategory: Derivatives\nChains: Ethereum, Optimism\nStatic TVL/risk rank seed: 11\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Synthetix focused path contracts/Issuer.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/Voter.sol\nProtocol: Aerodrome\nCategory: DEX\nChains: Base\nStatic TVL/risk rank seed: 11\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aerodrome focused path contracts/Voter.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 291,
       "cadence": "commit-diff-watch",
       "tags": [
         "defi",
-        "derivatives",
-        "ethereum",
-        "optimism",
+        "dex",
+        "base",
         "solidity"
       ]
     },
@@ -2401,7 +2395,7 @@
       ]
     },
     {
-      "targetId": "guardian-012-frax-src-contracts-curve-curveamo-sol",
+      "targetId": "guardian-012-frax-src-hardhat-contracts-frax-fraxamominter-sol",
       "protocolName": "Frax",
       "source": [
         "manual-curated",
@@ -2419,7 +2413,7 @@
         "https://github.com/FraxFinance/frax-solidity"
       ],
       "contractPaths": [
-        "src/contracts/Curve/CurveAMO.sol"
+        "src/hardhat/contracts/Frax/FraxAMOMinter.sol"
       ],
       "docsUrl": "https://docs.frax.finance/",
       "securityUrl": "https://github.com/FraxFinance/frax-solidity",
@@ -2434,14 +2428,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of src/contracts/Curve/CurveAMO.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of src/hardhat/contracts/Frax/FraxAMOMinter.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 112,
-      "scopeText": "Focused path: src/contracts/Curve/CurveAMO.sol\nProtocol: Frax\nCategory: Stablecoin\nChains: Ethereum, Fraxtal\nStatic TVL/risk rank seed: 12\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Frax focused path src/contracts/Curve/CurveAMO.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: src/hardhat/contracts/Frax/FraxAMOMinter.sol\nProtocol: Frax\nCategory: Stablecoin\nChains: Ethereum, Fraxtal\nStatic TVL/risk rank seed: 12\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Frax focused path src/hardhat/contracts/Frax/FraxAMOMinter.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 290,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -3206,7 +3200,7 @@
       ]
     },
     {
-      "targetId": "guardian-025-chainlink-contracts-src-v0-8-automation",
+      "targetId": "guardian-025-chainlink-core-services-vrf",
       "protocolName": "Chainlink",
       "source": [
         "manual-curated",
@@ -3225,7 +3219,7 @@
         "https://github.com/smartcontractkit/chainlink"
       ],
       "contractPaths": [
-        "contracts/src/v0.8/automation"
+        "core/services/vrf"
       ],
       "docsUrl": "https://docs.chain.link/",
       "securityUrl": "https://github.com/smartcontractkit/chainlink",
@@ -3240,14 +3234,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/src/v0.8/automation at the pinned commit.",
+      "inScopeText": "Public read-only review of core/services/vrf at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 102,
-      "scopeText": "Focused path: contracts/src/v0.8/automation\nProtocol: Chainlink\nCategory: Oracle\nChains: Ethereum, Arbitrum, Base\nStatic TVL/risk rank seed: 25\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Chainlink focused path contracts/src/v0.8/automation for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: core/services/vrf\nProtocol: Chainlink\nCategory: Oracle\nChains: Ethereum, Arbitrum, Base\nStatic TVL/risk rank seed: 25\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Chainlink focused path core/services/vrf for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 268,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -3313,7 +3307,7 @@
       ]
     },
     {
-      "targetId": "guardian-026-the-graph-contracts-governance-governed-sol",
+      "targetId": "guardian-026-the-graph-packages-graph-core-contracts-governance-governed-sol",
       "protocolName": "The Graph",
       "source": [
         "manual-curated",
@@ -3330,7 +3324,7 @@
         "https://github.com/graphprotocol/contracts"
       ],
       "contractPaths": [
-        "contracts/governance/Governed.sol"
+        "packages/graph-core/contracts/governance/Governed.sol"
       ],
       "docsUrl": "https://thegraph.com/docs/",
       "securityUrl": "https://github.com/graphprotocol/contracts",
@@ -3345,14 +3339,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/governance/Governed.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of packages/graph-core/contracts/governance/Governed.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 101,
-      "scopeText": "Focused path: contracts/governance/Governed.sol\nProtocol: The Graph\nCategory: Indexing\nChains: Ethereum\nStatic TVL/risk rank seed: 26\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review The Graph focused path contracts/governance/Governed.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: packages/graph-core/contracts/governance/Governed.sol\nProtocol: The Graph\nCategory: Indexing\nChains: Ethereum\nStatic TVL/risk rank seed: 26\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review The Graph focused path packages/graph-core/contracts/governance/Governed.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 266,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -3411,7 +3405,7 @@
       ]
     },
     {
-      "targetId": "guardian-027-uma-packages-core-contracts-oracle-implementation-optimisticoraclev3-sol",
+      "targetId": "guardian-027-uma-packages-core-contracts-optimistic-oracle-v3-implementation-optimisticoraclev3-sol",
       "protocolName": "UMA",
       "source": [
         "manual-curated",
@@ -3428,7 +3422,7 @@
         "https://github.com/UMAprotocol/protocol"
       ],
       "contractPaths": [
-        "packages/core/contracts/oracle/implementation/OptimisticOracleV3.sol"
+        "packages/core/contracts/optimistic-oracle-v3/implementation/OptimisticOracleV3.sol"
       ],
       "docsUrl": "https://docs.uma.xyz/",
       "securityUrl": "https://github.com/UMAprotocol/protocol",
@@ -3443,14 +3437,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/core/contracts/oracle/implementation/OptimisticOracleV3.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of packages/core/contracts/optimistic-oracle-v3/implementation/OptimisticOracleV3.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 100,
-      "scopeText": "Focused path: packages/core/contracts/oracle/implementation/OptimisticOracleV3.sol\nProtocol: UMA\nCategory: Oracle\nChains: Ethereum\nStatic TVL/risk rank seed: 27\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review UMA focused path packages/core/contracts/oracle/implementation/OptimisticOracleV3.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: packages/core/contracts/optimistic-oracle-v3/implementation/OptimisticOracleV3.sol\nProtocol: UMA\nCategory: Oracle\nChains: Ethereum\nStatic TVL/risk rank seed: 27\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review UMA focused path packages/core/contracts/optimistic-oracle-v3/implementation/OptimisticOracleV3.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 264,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -3513,7 +3507,7 @@
       ]
     },
     {
-      "targetId": "guardian-028-across-contracts-spokepool-sol",
+      "targetId": "guardian-028-across-contracts-spoke-pools-universal-spokepool-sol",
       "protocolName": "Across",
       "source": [
         "manual-curated",
@@ -3533,7 +3527,7 @@
         "https://github.com/across-protocol/contracts"
       ],
       "contractPaths": [
-        "contracts/SpokePool.sol"
+        "contracts/spoke-pools/Universal_SpokePool.sol"
       ],
       "docsUrl": "https://docs.across.to/",
       "securityUrl": "https://github.com/across-protocol/contracts",
@@ -3548,14 +3542,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/SpokePool.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/spoke-pools/Universal_SpokePool.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 99,
-      "scopeText": "Focused path: contracts/SpokePool.sol\nProtocol: Across\nCategory: Bridge\nChains: Ethereum, Arbitrum, Base, Optimism\nStatic TVL/risk rank seed: 28\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Across focused path contracts/SpokePool.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/spoke-pools/Universal_SpokePool.sol\nProtocol: Across\nCategory: Bridge\nChains: Ethereum, Arbitrum, Base, Optimism\nStatic TVL/risk rank seed: 28\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Across focused path contracts/spoke-pools/Universal_SpokePool.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 262,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -3769,7 +3763,7 @@
       ]
     },
     {
-      "targetId": "guardian-030-pendle-contracts-core-market-pendlemarket-sol",
+      "targetId": "guardian-030-pendle-contracts-core-market-pendlemarketv7-sol",
       "protocolName": "Pendle",
       "source": [
         "manual-curated",
@@ -3787,7 +3781,7 @@
         "https://github.com/pendle-finance/pendle-core-v2-public"
       ],
       "contractPaths": [
-        "contracts/core/Market/PendleMarket.sol"
+        "contracts/core/Market/PendleMarketV7.sol"
       ],
       "docsUrl": "https://docs.pendle.finance/",
       "securityUrl": "https://github.com/pendle-finance/pendle-core-v2-public",
@@ -3802,14 +3796,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/core/Market/PendleMarket.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/core/Market/PendleMarketV7.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 5,
       "priorityScore": 97,
-      "scopeText": "Focused path: contracts/core/Market/PendleMarket.sol\nProtocol: Pendle\nCategory: Yield\nChains: Ethereum, Arbitrum\nStatic TVL/risk rank seed: 30\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Pendle focused path contracts/core/Market/PendleMarket.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/core/Market/PendleMarketV7.sol\nProtocol: Pendle\nCategory: Yield\nChains: Ethereum, Arbitrum\nStatic TVL/risk rank seed: 30\nCriticality: 5/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Pendle focused path contracts/core/Market/PendleMarketV7.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 259,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4132,7 +4126,7 @@
       ]
     },
     {
-      "targetId": "guardian-025-chainlink-contracts-src-v0-8-shared",
+      "targetId": "guardian-025-chainlink-core-services-keystore",
       "protocolName": "Chainlink",
       "source": [
         "manual-curated",
@@ -4151,7 +4145,7 @@
         "https://github.com/smartcontractkit/chainlink"
       ],
       "contractPaths": [
-        "contracts/src/v0.8/shared"
+        "core/services/keystore"
       ],
       "docsUrl": "https://docs.chain.link/",
       "securityUrl": "https://github.com/smartcontractkit/chainlink",
@@ -4166,14 +4160,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/src/v0.8/shared at the pinned commit.",
+      "inScopeText": "Public read-only review of core/services/keystore at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 93,
-      "scopeText": "Focused path: contracts/src/v0.8/shared\nProtocol: Chainlink\nCategory: Oracle\nChains: Ethereum, Arbitrum, Base\nStatic TVL/risk rank seed: 25\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Chainlink focused path contracts/src/v0.8/shared for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: core/services/keystore\nProtocol: Chainlink\nCategory: Oracle\nChains: Ethereum, Arbitrum, Base\nStatic TVL/risk rank seed: 25\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Chainlink focused path core/services/keystore for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 250,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4186,7 +4180,7 @@
       ]
     },
     {
-      "targetId": "guardian-026-the-graph-contracts-staking-staking-sol",
+      "targetId": "guardian-026-the-graph-packages-horizon-contracts-staking-horizonstakingbase-sol",
       "protocolName": "The Graph",
       "source": [
         "manual-curated",
@@ -4203,7 +4197,7 @@
         "https://github.com/graphprotocol/contracts"
       ],
       "contractPaths": [
-        "contracts/staking/Staking.sol"
+        "packages/horizon/contracts/staking/HorizonStakingBase.sol"
       ],
       "docsUrl": "https://thegraph.com/docs/",
       "securityUrl": "https://github.com/graphprotocol/contracts",
@@ -4218,14 +4212,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/staking/Staking.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of packages/horizon/contracts/staking/HorizonStakingBase.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 92,
-      "scopeText": "Focused path: contracts/staking/Staking.sol\nProtocol: The Graph\nCategory: Indexing\nChains: Ethereum\nStatic TVL/risk rank seed: 26\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review The Graph focused path contracts/staking/Staking.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: packages/horizon/contracts/staking/HorizonStakingBase.sol\nProtocol: The Graph\nCategory: Indexing\nChains: Ethereum\nStatic TVL/risk rank seed: 26\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review The Graph focused path packages/horizon/contracts/staking/HorizonStakingBase.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 248,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4286,7 +4280,7 @@
       ]
     },
     {
-      "targetId": "guardian-028-across-contracts-hubpool-sol",
+      "targetId": "guardian-028-across-contracts-chain-adapters-arbitrum-adapter-sol",
       "protocolName": "Across",
       "source": [
         "manual-curated",
@@ -4306,7 +4300,7 @@
         "https://github.com/across-protocol/contracts"
       ],
       "contractPaths": [
-        "contracts/HubPool.sol"
+        "contracts/chain-adapters/Arbitrum_Adapter.sol"
       ],
       "docsUrl": "https://docs.across.to/",
       "securityUrl": "https://github.com/across-protocol/contracts",
@@ -4321,14 +4315,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/HubPool.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/chain-adapters/Arbitrum_Adapter.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 90,
-      "scopeText": "Focused path: contracts/HubPool.sol\nProtocol: Across\nCategory: Bridge\nChains: Ethereum, Arbitrum, Base, Optimism\nStatic TVL/risk rank seed: 28\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Across focused path contracts/HubPool.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/chain-adapters/Arbitrum_Adapter.sol\nProtocol: Across\nCategory: Bridge\nChains: Ethereum, Arbitrum, Base, Optimism\nStatic TVL/risk rank seed: 28\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Across focused path contracts/chain-adapters/Arbitrum_Adapter.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 244,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4498,7 +4492,7 @@
       ]
     },
     {
-      "targetId": "guardian-030-pendle-contracts-core-standardizedyield-pendleerc4626sy-sol",
+      "targetId": "guardian-030-pendle-contracts-core-yieldcontracts-pendleyieldtoken-sol",
       "protocolName": "Pendle",
       "source": [
         "manual-curated",
@@ -4516,7 +4510,7 @@
         "https://github.com/pendle-finance/pendle-core-v2-public"
       ],
       "contractPaths": [
-        "contracts/core/StandardizedYield/PendleERC4626SY.sol"
+        "contracts/core/YieldContracts/PendleYieldToken.sol"
       ],
       "docsUrl": "https://docs.pendle.finance/",
       "securityUrl": "https://github.com/pendle-finance/pendle-core-v2-public",
@@ -4531,14 +4525,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/core/StandardizedYield/PendleERC4626SY.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/core/YieldContracts/PendleYieldToken.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 88,
-      "scopeText": "Focused path: contracts/core/StandardizedYield/PendleERC4626SY.sol\nProtocol: Pendle\nCategory: Yield\nChains: Ethereum, Arbitrum\nStatic TVL/risk rank seed: 30\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Pendle focused path contracts/core/StandardizedYield/PendleERC4626SY.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/core/YieldContracts/PendleYieldToken.sol\nProtocol: Pendle\nCategory: Yield\nChains: Ethereum, Arbitrum\nStatic TVL/risk rank seed: 30\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Pendle focused path contracts/core/YieldContracts/PendleYieldToken.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 241,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4567,7 +4561,7 @@
         "https://github.com/euler-xyz/euler-contracts"
       ],
       "contractPaths": [
-        "contracts/modules/eToken.sol"
+        "contracts/modules/EToken.sol"
       ],
       "docsUrl": "https://docs.euler.finance/",
       "securityUrl": "https://github.com/euler-xyz/euler-contracts",
@@ -4582,14 +4576,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/modules/eToken.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/modules/EToken.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 88,
-      "scopeText": "Focused path: contracts/modules/eToken.sol\nProtocol: Euler\nCategory: Lending\nChains: Ethereum\nStatic TVL/risk rank seed: 33\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Euler focused path contracts/modules/eToken.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/modules/EToken.sol\nProtocol: Euler\nCategory: Lending\nChains: Ethereum\nStatic TVL/risk rank seed: 33\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Euler focused path contracts/modules/EToken.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 236,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4650,7 +4644,7 @@
       ]
     },
     {
-      "targetId": "guardian-034-venus-contracts-comptroller-sol",
+      "targetId": "guardian-034-venus-contracts-comptroller-diamond-facets-policyfacet-sol",
       "protocolName": "Venus",
       "source": [
         "manual-curated",
@@ -4667,7 +4661,7 @@
         "https://github.com/VenusProtocol/venus-protocol"
       ],
       "contractPaths": [
-        "contracts/Comptroller.sol"
+        "contracts/Comptroller/Diamond/facets/PolicyFacet.sol"
       ],
       "docsUrl": "https://docs-v4.venus.io/",
       "securityUrl": "https://github.com/VenusProtocol/venus-protocol",
@@ -4682,14 +4676,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/Comptroller.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/Comptroller/Diamond/facets/PolicyFacet.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 87,
-      "scopeText": "Focused path: contracts/Comptroller.sol\nProtocol: Venus\nCategory: Lending\nChains: BNB Chain\nStatic TVL/risk rank seed: 34\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Venus focused path contracts/Comptroller.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/Comptroller/Diamond/facets/PolicyFacet.sol\nProtocol: Venus\nCategory: Lending\nChains: BNB Chain\nStatic TVL/risk rank seed: 34\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Venus focused path contracts/Comptroller/Diamond/facets/PolicyFacet.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 234,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -4851,7 +4845,7 @@
       ]
     },
     {
-      "targetId": "guardian-036-aragon-osx-packages-contracts-src-core-dao-dao-sol",
+      "targetId": "guardian-036-aragon-osx-src-core-dao-dao-sol",
       "protocolName": "Aragon OSx",
       "source": [
         "manual-curated",
@@ -4868,7 +4862,7 @@
         "https://github.com/aragon/osx"
       ],
       "contractPaths": [
-        "packages/contracts/src/core/dao/DAO.sol"
+        "src/core/dao/DAO.sol"
       ],
       "docsUrl": "https://devs.aragon.org/",
       "securityUrl": "https://github.com/aragon/osx",
@@ -4883,14 +4877,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/contracts/src/core/dao/DAO.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of src/core/dao/DAO.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 4,
       "priorityScore": 85,
-      "scopeText": "Focused path: packages/contracts/src/core/dao/DAO.sol\nProtocol: Aragon OSx\nCategory: DAO\nChains: Ethereum\nStatic TVL/risk rank seed: 36\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aragon OSx focused path packages/contracts/src/core/dao/DAO.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: src/core/dao/DAO.sol\nProtocol: Aragon OSx\nCategory: DAO\nChains: Ethereum\nStatic TVL/risk rank seed: 36\nCriticality: 4/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aragon OSx focused path src/core/dao/DAO.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 231,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5475,7 +5469,7 @@
         "https://github.com/euler-xyz/euler-contracts"
       ],
       "contractPaths": [
-        "contracts/modules/dToken.sol"
+        "contracts/modules/DToken.sol"
       ],
       "docsUrl": "https://docs.euler.finance/",
       "securityUrl": "https://github.com/euler-xyz/euler-contracts",
@@ -5490,14 +5484,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/modules/dToken.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/modules/DToken.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 79,
-      "scopeText": "Focused path: contracts/modules/dToken.sol\nProtocol: Euler\nCategory: Lending\nChains: Ethereum\nStatic TVL/risk rank seed: 33\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Euler focused path contracts/modules/dToken.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/modules/DToken.sol\nProtocol: Euler\nCategory: Lending\nChains: Ethereum\nStatic TVL/risk rank seed: 33\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Euler focused path contracts/modules/DToken.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 218,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5556,7 +5550,7 @@
       ]
     },
     {
-      "targetId": "guardian-034-venus-contracts-tokens-vtoken-sol",
+      "targetId": "guardian-034-venus-contracts-tokens-vtokens-vbep20-sol",
       "protocolName": "Venus",
       "source": [
         "manual-curated",
@@ -5573,7 +5567,7 @@
         "https://github.com/VenusProtocol/venus-protocol"
       ],
       "contractPaths": [
-        "contracts/Tokens/VToken.sol"
+        "contracts/Tokens/VTokens/VBep20.sol"
       ],
       "docsUrl": "https://docs-v4.venus.io/",
       "securityUrl": "https://github.com/VenusProtocol/venus-protocol",
@@ -5588,14 +5582,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/Tokens/VToken.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/Tokens/VTokens/VBep20.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 78,
-      "scopeText": "Focused path: contracts/Tokens/VToken.sol\nProtocol: Venus\nCategory: Lending\nChains: BNB Chain\nStatic TVL/risk rank seed: 34\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Venus focused path contracts/Tokens/VToken.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/Tokens/VTokens/VBep20.sol\nProtocol: Venus\nCategory: Lending\nChains: BNB Chain\nStatic TVL/risk rank seed: 34\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Venus focused path contracts/Tokens/VTokens/VBep20.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 216,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5709,7 +5703,7 @@
       ]
     },
     {
-      "targetId": "guardian-036-aragon-osx-packages-contracts-src-framework-plugin-repo-pluginrepo-sol",
+      "targetId": "guardian-036-aragon-osx-src-framework-plugin-repo-pluginrepo-sol",
       "protocolName": "Aragon OSx",
       "source": [
         "manual-curated",
@@ -5726,7 +5720,7 @@
         "https://github.com/aragon/osx"
       ],
       "contractPaths": [
-        "packages/contracts/src/framework/plugin/repo/PluginRepo.sol"
+        "src/framework/plugin/repo/PluginRepo.sol"
       ],
       "docsUrl": "https://devs.aragon.org/",
       "securityUrl": "https://github.com/aragon/osx",
@@ -5741,14 +5735,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/contracts/src/framework/plugin/repo/PluginRepo.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of src/framework/plugin/repo/PluginRepo.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 76,
-      "scopeText": "Focused path: packages/contracts/src/framework/plugin/repo/PluginRepo.sol\nProtocol: Aragon OSx\nCategory: DAO\nChains: Ethereum\nStatic TVL/risk rank seed: 36\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aragon OSx focused path packages/contracts/src/framework/plugin/repo/PluginRepo.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: src/framework/plugin/repo/PluginRepo.sol\nProtocol: Aragon OSx\nCategory: DAO\nChains: Ethereum\nStatic TVL/risk rank seed: 36\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Aragon OSx focused path src/framework/plugin/repo/PluginRepo.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 213,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5814,7 +5808,7 @@
       ]
     },
     {
-      "targetId": "guardian-041-nouns-dao-packages-nouns-contracts-contracts-governance-nounsdaologicv3-sol",
+      "targetId": "guardian-041-nouns-dao-packages-nouns-contracts-contracts-governance-nounsdaovotes-sol",
       "protocolName": "Nouns DAO",
       "source": [
         "manual-curated",
@@ -5831,7 +5825,7 @@
         "https://github.com/nounsDAO/nouns-monorepo"
       ],
       "contractPaths": [
-        "packages/nouns-contracts/contracts/governance/NounsDAOLogicV3.sol"
+        "packages/nouns-contracts/contracts/governance/NounsDAOVotes.sol"
       ],
       "docsUrl": "https://docs.nouns.build/",
       "securityUrl": "https://github.com/nounsDAO/nouns-monorepo",
@@ -5846,14 +5840,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/nouns-contracts/contracts/governance/NounsDAOLogicV3.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of packages/nouns-contracts/contracts/governance/NounsDAOVotes.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 74,
-      "scopeText": "Focused path: packages/nouns-contracts/contracts/governance/NounsDAOLogicV3.sol\nProtocol: Nouns DAO\nCategory: DAO\nChains: Ethereum\nStatic TVL/risk rank seed: 41\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Nouns DAO focused path packages/nouns-contracts/contracts/governance/NounsDAOLogicV3.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: packages/nouns-contracts/contracts/governance/NounsDAOVotes.sol\nProtocol: Nouns DAO\nCategory: DAO\nChains: Ethereum\nStatic TVL/risk rank seed: 41\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Nouns DAO focused path packages/nouns-contracts/contracts/governance/NounsDAOVotes.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 204,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5864,7 +5858,7 @@
       ]
     },
     {
-      "targetId": "guardian-039-seaport-contracts-lib-ordervalidator-sol",
+      "targetId": "guardian-039-seaport-contracts-helpers-seaportrouter-sol",
       "protocolName": "Seaport",
       "source": [
         "manual-curated",
@@ -5881,7 +5875,7 @@
         "https://github.com/ProjectOpenSea/seaport"
       ],
       "contractPaths": [
-        "contracts/lib/OrderValidator.sol"
+        "contracts/helpers/SeaportRouter.sol"
       ],
       "docsUrl": "https://docs.opensea.io/",
       "securityUrl": "https://github.com/ProjectOpenSea/seaport",
@@ -5896,14 +5890,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of contracts/lib/OrderValidator.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/helpers/SeaportRouter.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 73,
-      "scopeText": "Focused path: contracts/lib/OrderValidator.sol\nProtocol: Seaport\nCategory: Marketplace\nChains: Ethereum\nStatic TVL/risk rank seed: 39\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Seaport focused path contracts/lib/OrderValidator.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/helpers/SeaportRouter.sol\nProtocol: Seaport\nCategory: Marketplace\nChains: Ethereum\nStatic TVL/risk rank seed: 39\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Seaport focused path contracts/helpers/SeaportRouter.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 208,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5914,7 +5908,7 @@
       ]
     },
     {
-      "targetId": "guardian-042-gitcoin-grants-packages-contracts-contracts-allo-allo-sol",
+      "targetId": "guardian-042-gitcoin-grants-contracts-core-registry-sol",
       "protocolName": "Gitcoin Grants",
       "source": [
         "manual-curated",
@@ -5926,15 +5920,15 @@
         "Ethereum"
       ],
       "tvlRiskRank": 42,
-      "repoUrl": "https://github.com/gitcoinco/grants-stack",
+      "repoUrl": "https://github.com/allo-protocol/allo-v2",
       "repoUrls": [
-        "https://github.com/gitcoinco/grants-stack"
+        "https://github.com/allo-protocol/allo-v2"
       ],
       "contractPaths": [
-        "packages/contracts/contracts/allo/Allo.sol"
+        "contracts/core/Registry.sol"
       ],
-      "docsUrl": "https://docs.allo.gitcoin.co/",
-      "securityUrl": "https://github.com/gitcoinco/grants-stack",
+      "docsUrl": "https://github.com/allo-protocol/allo-v2",
+      "securityUrl": "https://github.com/allo-protocol/allo-v2",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -5946,14 +5940,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/contracts/contracts/allo/Allo.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of contracts/core/Registry.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 73,
-      "scopeText": "Focused path: packages/contracts/contracts/allo/Allo.sol\nProtocol: Gitcoin Grants\nCategory: Public Goods\nChains: Ethereum\nStatic TVL/risk rank seed: 42\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Gitcoin Grants focused path packages/contracts/contracts/allo/Allo.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: contracts/core/Registry.sol\nProtocol: Gitcoin Grants\nCategory: Public Goods\nChains: Ethereum\nStatic TVL/risk rank seed: 42\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Gitcoin Grants focused path contracts/core/Registry.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 203,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -5964,7 +5958,7 @@
       ]
     },
     {
-      "targetId": "guardian-043-zora-packages-protocol-contracts-src-market-zorav3-sol",
+      "targetId": "guardian-043-zora-packages-coins-src-basecoin-sol",
       "protocolName": "Zora",
       "source": [
         "manual-curated",
@@ -5982,7 +5976,7 @@
         "https://github.com/ourzora/zora-protocol"
       ],
       "contractPaths": [
-        "packages/protocol-contracts/src/market/ZoraV3.sol"
+        "packages/coins/src/BaseCoin.sol"
       ],
       "docsUrl": "https://docs.zora.co/",
       "securityUrl": "https://github.com/ourzora/zora-protocol",
@@ -5997,14 +5991,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/protocol-contracts/src/market/ZoraV3.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of packages/coins/src/BaseCoin.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 72,
-      "scopeText": "Focused path: packages/protocol-contracts/src/market/ZoraV3.sol\nProtocol: Zora\nCategory: NFT\nChains: Ethereum, Base\nStatic TVL/risk rank seed: 43\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Zora focused path packages/protocol-contracts/src/market/ZoraV3.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: packages/coins/src/BaseCoin.sol\nProtocol: Zora\nCategory: NFT\nChains: Ethereum, Base\nStatic TVL/risk rank seed: 43\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Zora focused path packages/coins/src/BaseCoin.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 201,
       "cadence": "commit-diff-watch",
       "tags": [
@@ -6064,27 +6058,27 @@
       ]
     },
     {
-      "targetId": "guardian-044-reservoir-packages-indexer-src",
-      "protocolName": "Reservoir",
+      "targetId": "guardian-044-symbiotic-src-contracts-vault-vaultv2-sol",
+      "protocolName": "Symbiotic",
       "source": [
         "manual-curated",
         "github",
         "defillama"
       ],
-      "category": "NFT Infrastructure",
+      "category": "Restaking",
       "chains": [
         "Ethereum"
       ],
       "tvlRiskRank": 44,
-      "repoUrl": "https://github.com/reservoirprotocol/indexer",
+      "repoUrl": "https://github.com/symbioticfi/core",
       "repoUrls": [
-        "https://github.com/reservoirprotocol/indexer"
+        "https://github.com/symbioticfi/core"
       ],
       "contractPaths": [
-        "packages/indexer/src"
+        "src/contracts/vault/VaultV2.sol"
       ],
-      "docsUrl": "https://docs.reservoir.tools/",
-      "securityUrl": "https://github.com/reservoirprotocol/indexer",
+      "docsUrl": "https://docs.symbiotic.fi/",
+      "securityUrl": "https://github.com/symbioticfi/core",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -6096,21 +6090,21 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/indexer/src at the pinned commit.",
+      "inScopeText": "Public read-only review of src/contracts/vault/VaultV2.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 3,
       "priorityScore": 71,
-      "scopeText": "Focused path: packages/indexer/src\nProtocol: Reservoir\nCategory: NFT Infrastructure\nChains: Ethereum\nStatic TVL/risk rank seed: 44\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Reservoir focused path packages/indexer/src for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: src/contracts/vault/VaultV2.sol\nProtocol: Symbiotic\nCategory: Restaking\nChains: Ethereum\nStatic TVL/risk rank seed: 44\nCriticality: 3/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Symbiotic focused path src/contracts/vault/VaultV2.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 199,
       "cadence": "commit-diff-watch",
       "tags": [
         "defi",
-        "nft-infrastructure",
+        "restaking",
         "ethereum",
-        "repository"
+        "solidity"
       ]
     },
     {
@@ -6126,13 +6120,13 @@
         "Ethereum"
       ],
       "tvlRiskRank": 42,
-      "repoUrl": "https://github.com/gitcoinco/grants-stack",
+      "repoUrl": "https://github.com/allo-protocol/allo-v2",
       "repoUrls": [
-        "https://github.com/gitcoinco/grants-stack"
+        "https://github.com/allo-protocol/allo-v2"
       ],
       "contractPaths": [],
-      "docsUrl": "https://docs.allo.gitcoin.co/",
-      "securityUrl": "https://github.com/gitcoinco/grants-stack",
+      "docsUrl": "https://github.com/allo-protocol/allo-v2",
+      "securityUrl": "https://github.com/allo-protocol/allo-v2",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -6312,25 +6306,25 @@
       ]
     },
     {
-      "targetId": "guardian-044-reservoir-repository",
-      "protocolName": "Reservoir",
+      "targetId": "guardian-044-symbiotic-repository",
+      "protocolName": "Symbiotic",
       "source": [
         "manual-curated",
         "github",
         "defillama"
       ],
-      "category": "NFT Infrastructure",
+      "category": "Restaking",
       "chains": [
         "Ethereum"
       ],
       "tvlRiskRank": 44,
-      "repoUrl": "https://github.com/reservoirprotocol/indexer",
+      "repoUrl": "https://github.com/symbioticfi/core",
       "repoUrls": [
-        "https://github.com/reservoirprotocol/indexer"
+        "https://github.com/symbioticfi/core"
       ],
       "contractPaths": [],
-      "docsUrl": "https://docs.reservoir.tools/",
-      "securityUrl": "https://github.com/reservoirprotocol/indexer",
+      "docsUrl": "https://docs.symbiotic.fi/",
+      "securityUrl": "https://github.com/symbioticfi/core",
       "bountyProgramUrl": null,
       "bountyScopeCapturedAt": null,
       "repositoryScopeStatus": "guardian-curated-needs-human-confirmation",
@@ -6348,13 +6342,13 @@
       "lastObservedCommit": null,
       "contractCriticality": 2,
       "priorityScore": 68,
-      "scopeText": "Focused path: repository root\nProtocol: Reservoir\nCategory: NFT Infrastructure\nChains: Ethereum\nStatic TVL/risk rank seed: 44\nCriticality: 2/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Reservoir repository root for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: repository root\nProtocol: Symbiotic\nCategory: Restaking\nChains: Ethereum\nStatic TVL/risk rank seed: 44\nCriticality: 2/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Symbiotic repository root for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 181,
       "cadence": "commit-diff-watch",
       "tags": [
         "defi",
-        "nft-infrastructure",
+        "restaking",
         "ethereum",
         "repository"
       ]
@@ -6802,7 +6796,7 @@
       ]
     },
     {
-      "targetId": "guardian-043-zora-packages-erc721-drop-src-erc721drop-sol",
+      "targetId": "guardian-043-zora-packages-coins-src-zorafactoryimpl-sol",
       "protocolName": "Zora",
       "source": [
         "manual-curated",
@@ -6820,7 +6814,7 @@
         "https://github.com/ourzora/zora-protocol"
       ],
       "contractPaths": [
-        "packages/erc721-drop/src/ERC721Drop.sol"
+        "packages/coins/src/ZoraFactoryImpl.sol"
       ],
       "docsUrl": "https://docs.zora.co/",
       "securityUrl": "https://github.com/ourzora/zora-protocol",
@@ -6835,14 +6829,14 @@
         "Privileged, governance, or administrator behavior is not assumed malicious unless the attacker can obtain or alter that privilege through the reported exploit.",
         "CI and configuration hardening is tracked separately from smart-contract bounty eligibility."
       ],
-      "inScopeText": "Public read-only review of packages/erc721-drop/src/ERC721Drop.sol at the pinned commit.",
+      "inScopeText": "Public read-only review of packages/coins/src/ZoraFactoryImpl.sol at the pinned commit.",
       "outOfScopeText": "No production interaction, no exploit execution against live systems, no repository writes, no bounty submission, no claims of affiliation.",
       "lastAuditedCommit": null,
       "lastObservedCommit": null,
       "contractCriticality": 2,
       "priorityScore": 63,
-      "scopeText": "Focused path: packages/erc721-drop/src/ERC721Drop.sol\nProtocol: Zora\nCategory: NFT\nChains: Ethereum, Base\nStatic TVL/risk rank seed: 43\nCriticality: 2/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
-      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Zora focused path packages/erc721-drop/src/ERC721Drop.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
+      "scopeText": "Focused path: packages/coins/src/ZoraFactoryImpl.sol\nProtocol: Zora\nCategory: NFT\nChains: Ethereum, Base\nStatic TVL/risk rank seed: 43\nCriticality: 2/6\nPublic DeFi guardian coverage.\nNo repository writes, no code execution, no production interaction.",
+      "auditBrief": "CYPHES Guardian Index v2 autonomous coverage. Review Zora focused path packages/coins/src/ZoraFactoryImpl.sol for evidence-backed security observations, coverage gaps, and verification-ready notes. Prioritize externally verifiable evidence and uncertainty over speculative exploit claims. Do not submit externally.",
       "creditBudget": 183,
       "cadence": "commit-diff-watch",
       "tags": [

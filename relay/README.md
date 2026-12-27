@@ -7,7 +7,10 @@ receipts.
 
 The container also runs the [WHY record keeper](../keeper/README.md) beside the
 relay, on TCP port `4002`, and publishes the official count on port `8080`. Its
-book is in the `keeper` folder of the same volume. Run one machine only.
+book is in the `keeper` folder of the same volume. Run one machine only. When the
+keeper ends, it is started again while the relay keeps running; when the relay
+ends, the machine starts afresh. To bring the book back, see
+[Restoring it](../keeper/README.md#restoring-it).
 
 Run it on a public host with TCP and UDP port `4001` open:
 

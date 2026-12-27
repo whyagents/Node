@@ -1,87 +1,57 @@
 #!/usr/bin/env node
 // Checks the official WHY count from outside, trusting nothing but the keeper's key.
 //
-//   node check-count.mjs [history.ndjson]
+//   node check-count.mjs [history.ndjson [copy]]
 //
 // It downloads every payment, recomputes the chain of seals and all totals, and
-// checks the signature. With a history file it also checks that every count noted
-// there is still part of the chain, and adds today's. Needs Node 20, no packages.
-import { createHash, createPublicKey, verify } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+// checks the signature (see record.mjs). With a history file it also checks that
+// every count noted there is still part of the chain, and adds today's. With a
+// folder it keeps a public copy of every payment there, so that the record does
+// not exist in one place only. Needs Node 20, no packages.
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { COUNT_URL, KEEPER, NotValid, oneLine, paymentParts, readCount } from "./record.mjs";
 
-const URL_ = process.env.COUNT_URL ?? "https://cyphes-atp-network.fly.dev/";
-const KEEPER = process.env.COUNT_KEEPER ?? "urn:libp2p:12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS";
+const ROWS_PER_FILE = 10_000;
+const linesOf = (file) =>
+  existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 
-const fail = (why) => {
-  console.error(`NOT VALID: ${why}`);
-  process.exit(1);
-};
-const get = async (path) => {
-  const response = await fetch(new URL(path, URL_), { signal: AbortSignal.timeout(20_000) });
-  if (!response.ok) fail(`${path} answered ${response.status}`);
-  return response.json();
-};
-const sorted = (value) =>
-  Array.isArray(value)
-    ? value.map(sorted)
-    : value && typeof value === "object"
-      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
-      : value;
-
-function keeperKey(agent) {
-  const letters = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  let number = 0n;
-  for (const letter of agent.replace("urn:libp2p:", "")) number = number * 58n + BigInt(letters.indexOf(letter));
-  const raw = Buffer.from(number.toString(16).padStart(72, "0").slice(-64), "hex");
-  const prefix = Buffer.from("302a300506032b6570032100", "hex");
-  return createPublicKey({ key: Buffer.concat([prefix, raw]), format: "der", type: "spki" });
-}
-
-const { signature, ...count } = await get("/");
-const signed = Buffer.from(JSON.stringify(sorted(count)));
-if (!signature || !verify(null, signed, keeperKey(KEEPER), Buffer.from(signature, "base64url")))
-  fail("the count is not signed by the record keeper");
-
-const payments = [];
-while (payments.length < count.jobsPaid) {
-  const page = await get(`/payments?after=${payments.at(-1)?.seq ?? 0}`);
-  if (!page.length) fail("payments are missing");
-  payments.push(...page);
-}
-payments.length = count.jobsPaid; // newer ones belong to the next count
-
-let last = "start";
-let total = 0;
-const seals = [last];
-const seen = new Set();
-const credits = new Map();
-for (const p of payments) {
-  const { job, result, check, worker, workerCredits, checker, checkerCredits, paidMs } = p;
-  const text = JSON.stringify([last, job, result, check, [worker, workerCredits], [checker, checkerCredits], paidMs]);
-  const seal = "sha256:" + createHash("sha256").update(text).digest("hex");
-  if (p.previous !== last || p.seal !== seal) fail(`payment ${p.seq} was changed`);
-  if (worker === checker) fail(`payment ${p.seq} checks itself`);
-  for (const once of [`job ${job}`, `result ${result}`, `check ${check}`]) {
-    if (seen.has(once)) fail(`${once} was paid twice`);
-    seen.add(once);
+/// Add the new rows to the copy, after checking that the old ones are still true.
+function keep(folder, name, rows, parts) {
+  const text = (row) => JSON.stringify([row.seq, ...parts(row), row.previous, row.seal]);
+  for (let first = 0; first < rows.length; first += ROWS_PER_FILE) {
+    const file = join(folder, `${name}-${String(first + 1).padStart(8, "0")}.ndjson`);
+    const now = rows.slice(first, first + ROWS_PER_FILE);
+    const kept = linesOf(file);
+    if (kept.length > now.length || kept.some((row, i) => text(row) !== text(now[i])))
+      throw new NotValid(`the ${name} no longer match the copy in ${file}`);
+    const fresh = now.slice(kept.length);
+    if (fresh.length) appendFileSync(file, fresh.map((row) => JSON.stringify(row) + "\n").join(""));
   }
-  credits.set(worker, (credits.get(worker) ?? 0) + workerCredits);
-  credits.set(checker, (credits.get(checker) ?? 0) + checkerCredits);
-  total += workerCredits + checkerCredits;
-  seals.push((last = seal));
 }
-if (last !== count.lastSeal || total !== count.totalCredits) fail("the totals do not match the payments");
-if (count.computers.length !== credits.size || count.computers.some((c) => credits.get(c.computer) !== c.credits))
-  fail("a computer's total does not match its payments");
 
-const file = process.argv[2];
-if (file) {
-  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-  for (const old of lines) {
-    if (old.countBegan !== count.countBegan) fail("the count was started again");
-    if (seals[old.jobsPaid] !== old.lastSeal) fail(`the history changed since ${old.asOf}`);
+async function main([history, folder]) {
+  const url = process.env.COUNT_URL ?? COUNT_URL;
+  const { count, signature, payments, seals } = await readCount(url, process.env.COUNT_KEEPER ?? KEEPER);
+  if (history) {
+    const lines = linesOf(history);
+    for (const old of lines) {
+      if (old.countBegan !== count.countBegan) throw new NotValid("the count was started again");
+      if (seals[old.jobsPaid] !== old.lastSeal) throw new NotValid(`the history changed since ${old.asOf}`);
+    }
+    if (lines.at(-1)?.lastSeal !== count.lastSeal)
+      appendFileSync(history, JSON.stringify({ ...count, signature }) + "\n");
   }
-  if (lines.at(-1)?.lastSeal !== count.lastSeal || !lines.length)
-    appendFileSync(file, JSON.stringify({ ...count, signature }) + "\n");
+  if (folder) {
+    mkdirSync(folder, { recursive: true });
+    keep(folder, "payments", payments, paymentParts);
+  }
+  console.log(
+    `VALID: ${count.jobsPaid} payments, ${count.totalCredits} credits, ${count.computers.length} computers, as of ${count.asOf}`,
+  );
 }
-console.log(`VALID: ${count.jobsPaid} payments, ${total} credits, ${credits.size} computers, as of ${count.asOf}`);
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error(`NOT VALID: ${oneLine(error.message)}`);
+  process.exitCode = 1;
+});

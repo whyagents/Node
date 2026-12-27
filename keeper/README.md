@@ -37,12 +37,46 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 
 ## Why the count cannot be forged
 
-- **Signed.** The keeper signs every count with `keeper.key`. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
+- **Signed.** The keeper signs every count with `keeper.key`, including the last seal. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
 - **Sealed.** Each payment carries a seal over itself and the payment before it. The database refuses to change or remove one.
 - **Open.** `/` is the count, `/payments?after=N` every payment, `/evidence?result=ID` the signed originals behind one.
-- **Remembered.** `node check-count.mjs` recomputes all of it. A GitHub workflow does so every hour and notes each new count on the branch `official-count`, so a rewritten past would show, even if WHY did it.
+- **Remembered.** `node check-count.mjs` recomputes all of it. A GitHub workflow does so several times a day and notes each new count on the branch `official-count`, with a copy of every payment, so a rewritten past would show, even if WHY did it.
 
 Whoever has `keeper.key` can sign as the keeper. If it is ever lost or stolen, a release with a new identity is needed.
+
+## Restoring it
+
+Everything is in the `keeper` folder of the volume `relay_data`: the book (`official.sqlite3`) and the identity (`keeper.key`). When the keeper alone ends, `relay/start.sh` starts it again and the relay keeps running.
+
+**Keep a copy of the key offline.** Without it a new keeper is a stranger to every released app. The owner makes it, on a USB stick that goes into a drawer, never into this repository or a chat:
+
+```bash
+fly ssh sftp get /var/lib/cyphes-relay/keeper/keeper.key ~/keeper.key -a cyphes-atp-network
+```
+
+**The book is damaged or gone.** Fly.io takes a snapshot of the volume every day and keeps it for five days, so there is time, but not much. Practise this once before anything depends on it.
+
+1. Write down what the branch `official-count` says last: `countBegan`, `jobsPaid` and `lastSeal`.
+2. `fly status -a cyphes-atp-network` and `fly volumes list -a cyphes-atp-network` give the ids of the machine and of its volume. `fly volumes snapshots list <volume id>` gives the snapshots. Choose the newest one from before the damage.
+3. `fly volumes create relay_data --snapshot-id <snapshot id> -s 1 -r sjc -a cyphes-atp-network` makes a second volume from it. The old one stays; delete nothing.
+4. One after the other, without a break, so that two keepers never run side by side (a stopped machine can be started again by the next visitor):
+
+   ```bash
+   fly machine stop <old machine id> -a cyphes-atp-network
+   ```
+   ```bash
+   fly machine clone <old machine id> --attach-volume <new volume id>:/var/lib/cyphes-relay -a cyphes-atp-network
+   ```
+   ```bash
+   fly machine destroy <old machine id> -a cyphes-atp-network
+   ```
+
+5. Open <https://cyphes-atp-network.fly.dev/>. `countBegan` must be the same as before, and `jobsPaid` close to it. A count near zero with a new `countBegan` means an empty book: the wrong volume. The keeper does not start on a book whose seals do not hold; then take an older snapshot.
+6. The last payment from before the snapshot must be on the branch `official-count` with the same seal.
+
+What was paid after the snapshot is not in the book. The computers offer their newest records again by themselves, and the keeper pays them again with new dates and new seals. So `check-count.mjs` will rightly say that the history changed. On the branch `official-count`, rename `history.ndjson` and `record` so that they carry the date, and say in public what happened.
+
+**The key was stolen.** Restoring does not help. A release with a new identity is needed.
 
 ## What it cannot prevent
 
