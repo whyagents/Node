@@ -25,6 +25,8 @@ const CLAIM_SKEW_MS: i64 = 60 * 1000;
 /// with checks of results that do not exist.
 const MAX_LONE_CHECKS: i64 = 20_000;
 const MAX_TRIED: usize = 100_000;
+/// The app's own are 83 letters at most.
+const MAX_ID_LETTERS: usize = 200;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Taken {
@@ -188,7 +190,11 @@ impl Book {
     fn wanted(&mut self, ids: &[String], limit: usize, have: &str) -> Result<Vec<String>, String> {
         let mut wanted = vec![];
         for id in ids {
-            if !wanted.contains(id) && !self.is_set_aside(id)? && !self.has(have, id)? {
+            if usable([id])
+                && !wanted.contains(id)
+                && !self.is_set_aside(id)?
+                && !self.has(have, id)?
+            {
                 wanted.push(id.clone());
             }
         }
@@ -214,6 +220,9 @@ impl Book {
         now_ms: i64,
     ) -> Result<Taken, String> {
         let id = &result.contribution_id;
+        if !usable([id, &result.campaign_id, &result.work_unit_id]) {
+            return Ok(Skipped("not a usable id"));
+        }
         if self.has("SELECT 1 FROM results WHERE id = ?1", id)? || self.is_set_aside(id)? {
             return Ok(Skipped("already known"));
         }
@@ -259,6 +268,9 @@ impl Book {
 
     pub fn take_check(&mut self, check: &VerificationResult, now_ms: i64) -> Result<Taken, String> {
         let id = &check.verification_id;
+        if !usable([id, &check.target_contribution_id]) {
+            return Ok(Skipped("not a usable id"));
+        }
         if self.has("SELECT 1 FROM checks WHERE id = ?1", id)? || self.is_set_aside(id)? {
             return Ok(Skipped("already known"));
         }
@@ -543,6 +555,12 @@ impl Book {
             "lastSeal": self.last_seal()?,
         }))
     }
+}
+
+/// Ids are chosen by the sender, and a paid one stays in the count for ever.
+fn usable<const N: usize>(ids: [&String; N]) -> bool {
+    ids.iter()
+        .all(|id| id.len() <= MAX_ID_LETTERS && id.bytes().all(|b| b.is_ascii_graphic()))
 }
 
 fn claim_covers(claim: &AuditWorkUnitClaim, result: &NodeContribution, created_ms: i64) -> bool {

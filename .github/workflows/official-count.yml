@@ -1,7 +1,9 @@
 name: Official count
 
 # Checks the official count every hour and writes each new one to the branch
-# `official-count`. That public history shows if an old payment is ever changed.
+# `official-count`, with a copy of every payment. That public history shows if an
+# old payment is ever changed, and the count does not exist in one place only.
+# GitHub starts scheduled runs late or not at all when it is busy.
 
 on:
   schedule:
@@ -33,9 +35,9 @@ jobs:
           else
             git worktree add --quiet --orphan -b official-count history
           fi
-          node keeper/check-count.mjs history/history.ndjson
+          node keeper/check-count.mjs history/history.ndjson history/record
           cd history
-          git add history.ndjson
+          git add history.ndjson record
           if git diff --cached --quiet; then
             echo "Nothing new."
           else
