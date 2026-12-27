@@ -422,6 +422,64 @@ impl Book {
         Ok(true)
     }
 
+    /// Payments in the order they were made, so that anyone can recompute the
+    /// seals and the totals.
+    pub fn payments(&self, after: i64, limit: i64) -> Result<Value, String> {
+        let rows = self
+            .db
+            .prepare(
+                "SELECT seq, job, result, \"check\", worker, worker_credits, checker,
+                        checker_credits, paid_ms, previous, seal
+                 FROM payments WHERE seq > ?1 ORDER BY seq LIMIT ?2",
+            )
+            .map_err(text)?
+            .query_map(params![after, limit], |row| {
+                Ok(json!({
+                    "seq": row.get::<_, i64>(0)?,
+                    "job": row.get::<_, String>(1)?,
+                    "result": row.get::<_, String>(2)?,
+                    "check": row.get::<_, String>(3)?,
+                    "worker": row.get::<_, String>(4)?,
+                    "workerCredits": row.get::<_, i64>(5)?,
+                    "checker": row.get::<_, String>(6)?,
+                    "checkerCredits": row.get::<_, i64>(7)?,
+                    "paidMs": row.get::<_, i64>(8)?,
+                    "previous": row.get::<_, String>(9)?,
+                    "seal": row.get::<_, String>(10)?,
+                }))
+            })
+            .map_err(text)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(text)?;
+        Ok(Value::Array(rows))
+    }
+
+    /// The signed originals behind one result: the work and every check of it.
+    pub fn evidence(&self, result_id: &str) -> Result<Option<Value>, String> {
+        let read = |json: String| serde_json::from_str::<Value>(&json).map_err(text);
+        let result = self
+            .db
+            .query_row(
+                "SELECT json FROM results WHERE id = ?1",
+                params![result_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(text)?;
+        let Some(result) = result else {
+            return Ok(None);
+        };
+        let checks = self
+            .db
+            .prepare("SELECT json FROM checks WHERE result = ?1 ORDER BY seq LIMIT 50")
+            .map_err(text)?
+            .query_map(params![result_id], |row| row.get::<_, String>(0))
+            .map_err(text)?
+            .map(|json| json.map_err(text).and_then(read))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(json!({ "result": read(result)?, "checks": checks })))
+    }
+
     /// The official count, ready to publish.
     pub fn count(&self, now_ms: i64) -> Result<Value, String> {
         let number = |sql: &str| {
@@ -474,6 +532,7 @@ impl Book {
             .collect::<Vec<_>>();
         Ok(json!({
             "what": "The official WHY count. A computer's own screen shows that computer's estimate.",
+            "network": crate::wire::NETWORK_ID,
             "countBegan": rfc3339(self.start_ms),
             "asOf": rfc3339(now_ms),
             "totalCredits": number("SELECT coalesce(sum(worker_credits + checker_credits), 0) FROM payments")?,

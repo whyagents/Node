@@ -597,6 +597,18 @@ h1,
   background: var(--first-tint);
   color: var(--accent);
 }
+/* What counts, under the estimate. */
+.official {
+  margin-top: calc(12 * var(--u));
+  color: var(--mute);
+  font-size: max(13px, calc(15 * var(--u)));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.official b {
+  color: var(--fg);
+  font-weight: 600;
+}
 .today span {
   transition: opacity 0.3s;
 }

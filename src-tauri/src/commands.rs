@@ -22,6 +22,7 @@ use crate::{
     },
     bundle::export_campaign_report_bundle,
     github::{self, GitHubAccessStatus},
+    official_count::{self, OfficialCount},
     p2p::{load_or_create_identity, spawn_swarm, SwarmCommand, ATP_PROTOCOL},
     state::{P2pState, PeerInfo},
     store::{
@@ -402,6 +403,14 @@ pub async fn list_protocol_campaigns(
     store: State<'_, AtpStore>,
 ) -> Result<Vec<ProtocolAuditCampaign>, String> {
     store.list_protocol_campaigns()
+}
+
+/// This computer's figure on the official WHY count, checked against the record
+/// keeper's signature.
+#[tauri::command]
+pub async fn get_official_count(state: State<'_, P2pState>) -> Result<OfficialCount, String> {
+    let (keypair, _) = node_runtime(&state)?;
+    official_count::fetch(&agent_id(&keypair.public())).await
 }
 
 #[tauri::command]

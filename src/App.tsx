@@ -10,6 +10,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
 import { Balance, BalancePanel, useGain } from "@/components/Balance";
+import type { OfficialCount } from "@/lib/balance";
 import { checksToday, creditsToday, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
@@ -1532,10 +1533,35 @@ function AppContent() {
 
   const credits = networkSummary ? creditSummary.total : null;
   const gain = useGain(credits);
+  // Read again every minute. A count that fails its check never replaces a good one, and one
+  // that has been missing for a while is not shown as if it were current.
+  const [official, setOfficial] = useState<OfficialCount>(null);
+  useEffect(() => {
+    if (!native || !agentId) return;
+    let stopped = false;
+    let failures = 0;
+    const read = () =>
+      p2p.getOfficialCount().then(
+        (count) => {
+          failures = 0;
+          if (!stopped) setOfficial(count);
+        },
+        (error) => {
+          console.warn("Official count not available", error);
+          if (++failures >= 5 && !stopped) setOfficial(null);
+        },
+      );
+    void read();
+    const timer = window.setInterval(read, 60_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [native, agentId]);
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [balancePlace, setBalancePlace] = useState<HTMLButtonElement | null>(null);
   const balance = (look: { small?: boolean; tight?: boolean }) => (
-    <Balance credits={credits} today={earnedToday} gain={gain} open={balanceOpen} onOpen={() => setBalanceOpen(true)}
+    <Balance credits={credits} official={official} today={earnedToday} gain={gain} open={balanceOpen} onOpen={() => setBalanceOpen(true)}
       place={setBalancePlace} {...look} />
   );
   const readout: ReadoutState = {
@@ -1612,7 +1638,7 @@ function AppContent() {
       </WorkerControls>
 
       {balanceOpen && balancePlace && (
-        <BalancePanel credits={credits} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
+        <BalancePanel credits={credits} official={official} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
       )}
       {receiptInspectorMode && (
         <Details label="Receipt inspector" onDismiss={closeInspector}>

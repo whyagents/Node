@@ -31,7 +31,7 @@ async fn a_computer_offers_work_over_the_wire_and_the_count_is_published() {
     tokio::spawn(run(keeper, book.clone(), settings));
     let web = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let web_address = web.local_addr().unwrap();
-    tokio::spawn(publish(web, book.clone()));
+    tokio::spawn(publish(web, book.clone(), key(9)));
 
     let mut home = SwarmBuilder::with_existing_identity(key(1))
         .with_tokio()
@@ -84,10 +84,70 @@ async fn a_computer_offers_work_over_the_wire_and_the_count_is_published() {
     );
     assert_eq!(answers[1]["payload"]["verifications"], 1);
 
-    let mut page = tokio::net::TcpStream::connect(web_address).await.unwrap();
-    page.write_all(b"GET / HTTP/1.1\r\n\r\n").await.unwrap();
-    let mut text = String::new();
-    page.read_to_string(&mut text).await.unwrap();
-    let count: Value = serde_json::from_str(text.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    let read = |path: &'static str| async move {
+        let mut page = tokio::net::TcpStream::connect(web_address).await.unwrap();
+        page.write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        let mut text = String::new();
+        page.read_to_string(&mut text).await.unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap().to_string();
+        (
+            text.starts_with("HTTP/1.1 200"),
+            serde_json::from_str::<Value>(&body).unwrap(),
+        )
+    };
+    let (ok, mut count) = read("/").await;
+    assert!(ok);
     assert_eq!(count["totalCredits"], 140);
+    // Signed by the keeper, over everything it says.
+    let signature = count.as_object_mut().unwrap().remove("signature").unwrap();
+    let valid = |count: &Value| {
+        why_keeper::atp::verify_canonical(&key(9).public(), count, signature.as_str().unwrap())
+            .is_ok()
+    };
+    assert!(valid(&count));
+    count["totalCredits"] = 141.into();
+    assert!(!valid(&count));
+
+    let (_, payments) = read("/payments?after=0").await;
+    assert_eq!(payments[0]["seal"], count["lastSeal"]);
+    assert_eq!(read("/payments?after=1").await.1, serde_json::json!([]));
+    for path in ["/payments?after=x", "/evidence?result=none", "/other"] {
+        assert!(!read(path).await.0, "{path}");
+    }
+
+    // The public checking script agrees, and notices a payment that was changed.
+    if let Ok(node) = std::env::var("NODE_BIN") {
+        let history = std::env::temp_dir().join("keeper-history.ndjson");
+        let _ = std::fs::remove_file(&history);
+        let run = |keeper: String| {
+            let (node, history) = (node.clone(), history.clone());
+            tokio::task::spawn_blocking(move || {
+                std::process::Command::new(node)
+                    .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/check-count.mjs"))
+                    .arg(history)
+                    .env("COUNT_URL", format!("http://{web_address}/"))
+                    .env("COUNT_KEEPER", keeper)
+                    .output()
+                    .unwrap()
+            })
+        };
+        let id = why_keeper::atp::agent_id(&key(9).public());
+        let good = run(id.clone()).await.unwrap();
+        assert!(
+            good.status.success(),
+            "{}",
+            String::from_utf8_lossy(&good.stderr)
+        );
+        assert!(run(id.clone()).await.unwrap().status.success());
+        let noted = std::fs::read_to_string(&history).unwrap();
+        assert_eq!(noted.lines().count(), 1);
+        let other = why_keeper::atp::agent_id(&key(8).public());
+        assert!(!run(other).await.unwrap().status.success());
+        let seal = payments[0]["seal"].as_str().unwrap();
+        std::fs::write(&history, noted.replace(seal, "sha256:0")).unwrap();
+        let changed = run(id).await.unwrap();
+        assert!(String::from_utf8_lossy(&changed.stderr).contains("history changed"));
+    }
 }

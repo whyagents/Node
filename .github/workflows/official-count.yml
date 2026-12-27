@@ -1,0 +1,44 @@
+name: Official count
+
+# Checks the official count every hour and writes each new one to the branch
+# `official-count`. That public history shows if an old payment is ever changed.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: official-count
+
+jobs:
+  record:
+    if: github.repository == 'whyagents/Node'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check the count and note it
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --quiet origin official-count; then
+            git worktree add --quiet -B official-count history origin/official-count
+          else
+            git worktree add --quiet --orphan -b official-count history
+          fi
+          node keeper/check-count.mjs history/history.ndjson
+          cd history
+          git add history.ndjson
+          if git diff --cached --quiet; then
+            echo "Nothing new."
+          else
+            git commit --quiet -m "Official count $(date -u +'%Y-%m-%d %H:%M') UTC"
+            git push --quiet origin official-count
+          fi

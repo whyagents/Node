@@ -36,13 +36,14 @@ async fn main() -> Result<(), String> {
         public: address("KEEPER_PUBLIC_ADDR")?,
         relay: address("KEEPER_RELAY_ADDR")?,
     };
-    let swarm = network::build(network::identity(&folder)?, &settings)?;
+    let key = network::identity(&folder)?;
+    let swarm = network::build(key.clone(), &settings)?;
     let web = setting("KEEPER_WEB").unwrap_or_else(|| "127.0.0.1:8080".to_string());
     let web = tokio::net::TcpListener::bind(&web)
         .await
         .map_err(|e| format!("{web}: {e}"))?;
     let book = Arc::new(Mutex::new(book));
-    tokio::spawn(network::publish(web, book.clone()));
+    tokio::spawn(network::publish(web, book.clone(), key));
     #[cfg(unix)]
     let mut stop = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|e| e.to_string())?;
