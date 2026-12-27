@@ -65,3 +65,14 @@ node scripts/generate-guardian-index.mjs
 
 Regeneration is deterministic. Review changes before committing because this
 file directly affects autonomous work creation.
+
+Repositories move and delete files, so check the list against GitHub before a
+release:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) node scripts/check-guardian-index.mjs
+```
+
+It reads only. It fails when an entry names a repository or a file that is not
+there; such an entry gives a worker an empty job. Entries keep their place in the
+list when they are replaced, because every computer remembers its position.
