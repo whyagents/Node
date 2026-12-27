@@ -2,26 +2,26 @@
 
 ## Download The Mainnet Build
 
-### Windows (WHY. Node v0.17.13)
+### Windows (WHY. Node v0.18.1)
 
 - Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
 
 If an earlier version named CYPHES is installed, uninstall it first. Your identity
-and ledger stay in the `.cyphes` folder in your user folder. Keep it. Then run the
+and earlier ledgers stay in the `.cyphes` folder in your user folder. Keep it. Then run the
 installer. It installs for the current user without administrator
 rights and adds Start menu and desktop shortcuts. The installer is not
 code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
 **More info**, then **Run anyway**. Smart App Control blocks unsigned
 installers. An MSI for managed deployment is attached to the
-[v0.17.13 release](https://github.com/whyagents/Node/releases/tag/v0.17.13).
+[v0.18.1 release](https://github.com/whyagents/Node/releases/tag/v0.18.1).
 
-### macOS (WHY. Node v0.17.13)
+### macOS (WHY. Node v0.18.1)
 
 1. Download the disk image for your Mac (macOS 11.3 or newer; versions before
    12.3 are not tested on a real Mac) and the
-   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS-macOS.txt) to the same folder:
-   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg)
-   - [Intel](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg)
+   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.18.1/SHA256SUMS-macOS.txt) to the same folder:
+   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_aarch64.dmg)
+   - [Intel](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_x64.dmg)
 2. In Terminal, change to that folder and run the following command.
 
    ```sh
