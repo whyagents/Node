@@ -10,10 +10,10 @@ use crate::{
         agent_id, create_signed_envelope, create_signed_envelope_with_expiry, now_rfc3339, AtpVerb,
     },
     audit_labor::{
-        signed_autonomous_finality_verification, signed_contribution_for_work_unit,
-        signed_work_unit_claim, AuditFinding, AuditWorkUnit, AuditWorkUnitClaim,
-        CampaignAttachment, CampaignReportSnapshot, ContributionArtifact, CoverageItem,
-        CreditAllocation, CreditSummary, NodeContribution, ProtocolAuditCampaign,
+        automatic_decision, signed_autonomous_finality_verification,
+        signed_contribution_for_work_unit, signed_work_unit_claim, AuditFinding, AuditWorkUnit,
+        AuditWorkUnitClaim, CampaignAttachment, CampaignReportSnapshot, ContributionArtifact,
+        CoverageItem, CreditAllocation, CreditSummary, NodeContribution, ProtocolAuditCampaign,
         RuntimeDescriptor, VerificationEvidence, VerificationResult,
     },
     audit_profile::{is_git_commit_sha, AuditContract, ReceiptApproval, RepositoryTarget},
@@ -697,6 +697,9 @@ pub async fn run_claimed_work_unit(
 
 /// Run a claimed work unit end to end. Shared by the cockpit command above and
 /// the headless autonomous loop.
+/// A claim lasts 15 minutes and a result signed later is refused by everyone.
+const RUN_LIMIT: Duration = Duration::from_secs(13 * 60);
+
 #[allow(clippy::too_many_arguments)]
 pub async fn run_work_unit_headless(
     app: &EventSink,
@@ -741,15 +744,14 @@ pub async fn run_work_unit_headless(
         model,
         &snapshot.contributions,
     );
-    let output = if let Some(seconds) = max_runtime_seconds.filter(|seconds| *seconds > 0) {
-        tokio::time::timeout(Duration::from_secs(seconds), run)
-            .await
-            .map_err(|_| {
-                "Audit runtime exceeded the Genesis Auto Mode policy limit".to_string()
-            })??
-    } else {
-        run.await?
-    };
+    let limit = max_runtime_seconds
+        .filter(|seconds| *seconds > 0)
+        .map_or(RUN_LIMIT, |seconds| {
+            Duration::from_secs(seconds).min(RUN_LIMIT)
+        });
+    let output = tokio::time::timeout(limit, run).await.map_err(|_| {
+        "The review took too long to finish inside its 15-minute claim.".to_string()
+    })??;
     let contribution = signed_contribution_for_work_unit(
         &keypair,
         &campaign,
@@ -1109,6 +1111,17 @@ pub async fn verify_campaign_contribution(
         return Ok(allocations);
     }
 
+    // The screen accepts whatever waits. A result without a review stays refused.
+    let automatic = automatic_decision(&contribution);
+    let (decision, reason_code, reason) = if decision == "accepted" && automatic.0 != "accepted" {
+        (
+            automatic.0.to_string(),
+            automatic.1.to_string(),
+            automatic.2.to_string(),
+        )
+    } else {
+        (decision, reason_code, reason)
+    };
     let (verification, allocations) = issue_signed_network_verification(
         &keypair,
         store.inner(),
@@ -1157,13 +1170,14 @@ pub async fn verify_next_pending_headless(
         return Ok(None);
     };
 
+    let (decision, reason_code, reason) = automatic_decision(&contribution);
     let (verification, allocations) = issue_signed_network_verification(
         &keypair,
         store,
         &contribution,
-        "accepted".to_string(),
-        "AUTONOMOUS_FINALITY_ACCEPTED".to_string(),
-        "Independent network verifier accepted the signed Cognition Proof and receipt for immediate ATP finality.".to_string(),
+        decision.to_string(),
+        reason_code.to_string(),
+        reason.to_string(),
     )?;
     sender
         .send(SwarmCommand::SendVerificationResult {

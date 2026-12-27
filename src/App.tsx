@@ -41,6 +41,8 @@ import {
   isWorkUnitBlocked,
   loadWorkUnitFailures,
   MAX_WORK_UNIT_FAILURES,
+  NO_PAUSE,
+  notePause,
   pickWorkUnit,
   saveWorkUnitFailures,
   type WorkUnitAttempt,
@@ -377,6 +379,8 @@ function AppContent() {
   const [, setAutoBusy] = useState(false);
   const [, setAutoPulse] = useState("Autonomous guardian loop starting.");
   const [lastRunError, setLastRunError] = useState<string | null>(null);
+  const workerPause = useRef(NO_PAUSE);
+  const [pausedUntil, setPausedUntil] = useState(0);
   const runtimeStartedAtRef = useRef<number | null>(null);
   const lastPhaseRef = useRef("");
   const autoBusyRef = useRef(false);
@@ -694,6 +698,9 @@ function AppContent() {
       return;
     }
     confirmModel(runtimeProvider, selectedModel);
+    // Pressing Start is a fresh try.
+    workerPause.current = NO_PAUSE;
+    setPausedUntil(0);
     setAutoMode((current) => ({
       ...current,
       autoVerifier: true,
@@ -1296,6 +1303,8 @@ function AppContent() {
     saveWorkUnitFailures(window.localStorage, failures, Date.now());
     // The node sends no closing progress event for a run that ended without a submission.
     if (outcome.kind !== "submitted") setLatestRuntimeProgress(null);
+    workerPause.current = notePause(workerPause.current, outcome.kind, Date.now());
+    setPausedUntil(workerPause.current.until);
     setLastRunError(outcome.kind === "failed" ? (outcome.error instanceof Error ? outcome.error.message : String(outcome.error)) : null);
 
     if (outcome.kind === "stale") {
@@ -1415,6 +1424,11 @@ function AppContent() {
         pushAutoPulse(`Waiting for ${runtimeProviderLabel}`, "warn");
         return;
       }
+      if (Date.now() < workerPause.current.until) {
+        pushAutoPulse("Worker paused after repeated failures", "warn");
+        return;
+      }
+      setPausedUntil(0);
       if (autoMode.autoWorker) {
         const worked = await autoWorkerNextUnit();
         if (worked) return;
@@ -1531,6 +1545,7 @@ function AppContent() {
     returning: creditSummary.total > 0,
     held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
     lastRunError,
+    pausedUntil,
     hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
     campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
     phase: latestRuntimeProgress?.phase,

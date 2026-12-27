@@ -1531,6 +1531,66 @@ fn low_evidence_structured_signal(
     coverage_evidence <= 1 && findings.is_empty() && only_no_execution_commands
 }
 
+/// Text that stands in the review instructions of this or an earlier version, so
+/// it says nothing about the code. Small models hand it back as a finding.
+pub fn is_placeholder_text(value: &str) -> bool {
+    let normalized = value.trim().to_ascii_lowercase();
+    normalized.is_empty()
+        || [
+            "vulnerability title",
+            "finding title",
+            "finding or security lead title",
+            "impact statement or null",
+            "potential security impact",
+            "short evidence-backed audit summary",
+        ]
+        .contains(&normalized.as_str())
+        || [
+            "file/function/line",
+            "line 123",
+            "contract.sol",
+            "artifact hash: 0x",
+            "withdraw() skips fee accrual",
+            "early return before _accrue",
+            "traced withdraw() call path",
+            "markdown notes using the headings",
+            "the defect and where it is",
+            "a few sentences on what this code does",
+        ]
+        .iter()
+        .any(|text| normalized.contains(text))
+}
+
+/// Whether a result only hands the instructions back instead of a review.
+pub fn copies_the_instructions(notes_markdown: &str, findings: &[AuditFinding]) -> bool {
+    if findings.is_empty() {
+        return is_placeholder_text(notes_markdown);
+    }
+    findings
+        .iter()
+        .all(|finding| is_placeholder_text(&finding.title))
+}
+
+/// What a verifier says by itself: decision, reason code and reason. It accepts
+/// every valid receipt, except one that holds no review at all.
+pub fn automatic_decision(
+    contribution: &NodeContribution,
+) -> (&'static str, &'static str, &'static str) {
+    if copies_the_instructions(&contribution.notes_markdown, &contribution.findings) {
+        (
+            "rejected",
+            "COPIED_INSTRUCTIONS",
+            "The result repeats the review instructions and says nothing about the code.",
+        )
+    } else {
+        (
+            "accepted",
+            "AUTONOMOUS_FINALITY_ACCEPTED",
+            "Independent network verifier accepted the signed Cognition Proof and receipt for immediate ATP finality.",
+        )
+    }
+}
+
 fn placeholder_text(value: &str) -> bool {
     let normalized = value.trim().to_ascii_lowercase();
     normalized.is_empty()
@@ -2900,5 +2960,25 @@ mod tests {
         assert!(findings_section.contains("Accepted issue"));
         assert!(!findings_section.contains("Rejected lead"));
         assert!(report.contains("Rejected lead"));
+    }
+
+    #[test]
+    fn a_result_that_repeats_the_instructions_is_refused_and_real_work_is_not() {
+        let finding = |title: &str| AuditFinding {
+            title: title.to_string(),
+            ..AuditFinding::default()
+        };
+        let copied = finding("withdraw() skips fee accrual when totalSupply is zero");
+        let real = finding("claim() pays twice after a transfer");
+        assert!(copies_the_instructions("Notes.", &[copied.clone()]));
+        assert!(!copies_the_instructions("Notes.", &[copied, real]));
+        assert!(copies_the_instructions(
+            "Markdown notes using the headings from the skill pack",
+            &[]
+        ));
+        assert!(!copies_the_instructions(
+            "Read Vault.sol, found nothing.",
+            &[]
+        ));
     }
 }

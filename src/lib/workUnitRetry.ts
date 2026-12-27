@@ -201,6 +201,24 @@ export async function attemptWorkUnit<T>(
   return { kind: "submitted", result };
 }
 
+/**
+ * After this many failed runs in a row, whatever the job, the computer is the likely
+ * cause. The worker then waits, tries one job, and waits again if that fails too.
+ * Mirrors src-tauri/src/autonomous.rs.
+ */
+export const FAILURES_BEFORE_PAUSE = 3;
+export const WORKER_PAUSE_MS = 60 * 60 * 1000;
+
+export type WorkerPause = { failuresInARow: number; until: number };
+export const NO_PAUSE: WorkerPause = { failuresInARow: 0, until: 0 };
+
+export function notePause(pause: WorkerPause, outcome: WorkUnitAttempt<unknown>["kind"], now: number): WorkerPause {
+  if (outcome === "submitted") return NO_PAUSE;
+  if (outcome !== "failed") return pause;
+  const failuresInARow = Math.min(pause.failuresInARow + 1, FAILURES_BEFORE_PAUSE);
+  return { failuresInARow, until: failuresInARow === FAILURES_BEFORE_PAUSE ? now + WORKER_PAUSE_MS : 0 };
+}
+
 type SnapshotLike = {
   claims: { workUnitId: string; workerAgentId: string; status: string }[];
   contributions: { contributionId: string; workUnitId: string; workerAgentId: string }[];

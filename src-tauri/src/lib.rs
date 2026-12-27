@@ -8,6 +8,7 @@ mod commands;
 mod events;
 mod github;
 mod headless;
+mod job_fit;
 mod look;
 mod model_kinds;
 mod p2p;

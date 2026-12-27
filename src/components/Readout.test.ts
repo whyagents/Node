@@ -20,6 +20,7 @@ const online: ReadoutState = {
   findingModels: false,
   held: 0,
   lastRunError: null,
+  pausedUntil: 0,
 };
 
 describe("Node window status", () => {
@@ -51,6 +52,10 @@ describe("Node window status", () => {
     expect(readoutFor({ ...idle, held: 27, finished: true }).title).toBe("Worker is waiting");
     expect(readoutFor({ ...idle, held: 27, reviewing: true }).phase).toBe("Reviewing code");
     expect(readoutFor({ ...idle, lastRunError: "server returned 500" }).text).toContain("server returned 500");
+    const paused = readoutFor({ ...idle, lastRunError: "The AI needed more than 9 minutes.", pausedUntil: Date.now() + 60_000 });
+    expect(paused.phase).toBe("Worker paused");
+    expect(paused.text).toContain("more than 9 minutes");
+    expect(paused.text).toContain("keeps checking receipts");
     expect(readoutFor({ ...idle, hasModel: false, findingModels: true }).title).toBe("Checking for models");
   });
   it("keeps the current review visible until the worker finishes", () => {

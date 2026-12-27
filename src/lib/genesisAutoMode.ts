@@ -47,7 +47,8 @@ export const DEFAULT_GENESIS_AUTO_MODE: GenesisAutoModeSettings = {
   questSeeder: false,
   maxDailyObservations: 2880,
   maxDailyWorkUnits: 2880,
-  maxRuntimeMinutes: 8,
+  // Must end inside the 15-minute claim. The native side holds the same limit.
+  maxRuntimeMinutes: 13,
   modelRequirement: "local-model-required",
 };
 
@@ -91,7 +92,7 @@ export function readGenesisAutoModeSettings() {
       DEFAULT_GENESIS_AUTO_MODE.maxDailyWorkUnits,
       stored.maxDailyWorkUnits || DEFAULT_GENESIS_AUTO_MODE.maxDailyWorkUnits,
     ),
-    maxRuntimeMinutes: Math.max(1, stored.maxRuntimeMinutes || DEFAULT_GENESIS_AUTO_MODE.maxRuntimeMinutes),
+    maxRuntimeMinutes: DEFAULT_GENESIS_AUTO_MODE.maxRuntimeMinutes,
   };
 }
 

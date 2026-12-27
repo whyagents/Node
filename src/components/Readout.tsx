@@ -25,6 +25,8 @@ export interface ReadoutState {
   findingModels: boolean;
   held: number;
   lastRunError: string | null;
+  /** When a worker that kept failing tries again, in ms; 0 when it is not paused. */
+  pausedUntil: number;
 }
 
 // Receipts this node verified on the current local day. The credit records are the
@@ -104,6 +106,16 @@ export function readoutFor(s: ReadoutState) {
         phase: "Worker waiting",
         title: "Choose a model",
         text: "Open your local AI provider and load a model. Automatic receipt checks stay on.",
+      };
+    if (s.pausedUntil)
+      return {
+        phase: "Worker paused",
+        title: "Taking a break",
+        text:
+          "Three reviews in a row did not work out. " + (s.lastRunError ?? "") +
+          "\nWHY tries again at " +
+          new Date(s.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) +
+          ". Your computer keeps checking receipts.",
       };
     if (s.lastRunError)
       return {
