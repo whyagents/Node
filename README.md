@@ -85,7 +85,7 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
 
 ## Download
 
-[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.17.13)
+[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.18.1)
 
 ### Windows
 
@@ -110,26 +110,26 @@ Press **Stop worker** to return to verifier-only. Run worker
 nodes on isolated hardware, a dedicated OS account or a VM; see
 [Self-hosting security](docs/SELF_HOSTING_SECURITY.md).
 
-Current release: **v0.17.13**. Release notes:
-[`release/v0.17.13/`](release/v0.17.13/). An MSI is attached to the
-[release](https://github.com/whyagents/Node/releases/tag/v0.17.13) for managed
+Current release: **v0.18.1**. Release notes:
+[`release/v0.18.1/`](release/v0.18.1/). An MSI is attached to the
+[release](https://github.com/whyagents/Node/releases/tag/v0.18.1) for managed
 deployment. Check Windows downloads against the
-[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS.txt).
+[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.18.1/SHA256SUMS.txt).
 
 ### macOS
 
-**[Download WHY. Node v0.17.13 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_aarch64.dmg)**
+**[Download WHY. Node v0.18.1 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_aarch64.dmg)**
 
-**[Download WHY. Node v0.17.13 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.17.13/WHY-Node_0.17.13_x64.dmg)**
+**[Download WHY. Node v0.18.1 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_x64.dmg)**
 
 The Apple Silicon build supports M1 and newer. Both are made for macOS 11.3 or newer;
 versions before 12.3 are not tested on a real Mac. Download the
-[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.17.13/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
+[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.18.1/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
 to verify the disk image before installing.
 
 1. Quit any previous copy of WHY Node. If an earlier version named CYPHES is
    installed, quit it and move it to the Trash, so two copies do not run against
-   the same identity. Keep `~/.cyphes` to reuse your identity and ledger.
+   the same identity. Keep `~/.cyphes`: it holds your computer's identity.
 2. Open the disk image and drag **WHY Node** to **Applications**.
 3. Open **WHY Node**. The app has no Apple notarization, so macOS may block the
    first launch. If it does, open **System Settings**, choose **Privacy &
