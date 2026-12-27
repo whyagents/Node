@@ -2,7 +2,7 @@
 
 ## Download The Mainnet Build
 
-### Windows (WHY. Node v0.18.1)
+### Windows (WHY. Node v0.18.2)
 
 - Windows x64: https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe
 
@@ -13,15 +13,15 @@ rights and adds Start menu and desktop shortcuts. The installer is not
 code-signed yet: when SmartScreen shows **Windows protected your PC**, choose
 **More info**, then **Run anyway**. Smart App Control blocks unsigned
 installers. An MSI for managed deployment is attached to the
-[v0.18.1 release](https://github.com/whyagents/Node/releases/tag/v0.18.1).
+[v0.18.2 release](https://github.com/whyagents/Node/releases/tag/v0.18.2).
 
-### macOS (WHY. Node v0.18.1)
+### macOS (WHY. Node v0.18.2)
 
 1. Download the disk image for your Mac (macOS 11.3 or newer; versions before
    12.3 are not tested on a real Mac) and the
-   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.18.1/SHA256SUMS-macOS.txt) to the same folder:
-   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_aarch64.dmg)
-   - [Intel](https://github.com/whyagents/Node/releases/download/v0.18.1/WHY-Node_0.18.1_x64.dmg)
+   [SHA-256 checksums](https://github.com/whyagents/Node/releases/download/v0.18.2/SHA256SUMS-macOS.txt) to the same folder:
+   - [Apple Silicon (M1 or newer)](https://github.com/whyagents/Node/releases/download/v0.18.2/WHY-Node_0.18.2_aarch64.dmg)
+   - [Intel](https://github.com/whyagents/Node/releases/download/v0.18.2/WHY-Node_0.18.2_x64.dmg)
 2. In Terminal, change to that folder and run the following command.
 
    ```sh
