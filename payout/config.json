@@ -1,0 +1,18 @@
+{
+  "status": "off",
+  "chainId": 1,
+  "owner": "0x0000000000000000000000000000000000000000",
+  "poster": "0x0000000000000000000000000000000000000000",
+  "guardian": "0x0000000000000000000000000000000000000000",
+  "token": "0x0000000000000000000000000000000000000000",
+  "payouts": "0x0000000000000000000000000000000000000000",
+  "name": "WHY",
+  "symbol": "WHY",
+  "supply": "0",
+  "startsAt": null,
+  "maxPerWeek": "0",
+  "waitDays": 6,
+  "terms": [{ "fromWeek": 0, "tokensPerCredit": "0", "weeklyMaximum": "0" }],
+  "opening": [],
+  "repairs": []
+}

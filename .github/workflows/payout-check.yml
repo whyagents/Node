@@ -1,0 +1,53 @@
+name: Payout check
+
+# Compares the paying contract with the public record once a day and writes one
+# line to the branch `payout-check`. Runs only where the variable PAYOUT_CHECK is
+# "on"; meant for a second account. See payout/README.md.
+
+on:
+  schedule:
+    - cron: "43 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: payout-check
+
+jobs:
+  check:
+    if: vars.PAYOUT_CHECK == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Check, and write the line down
+        env:
+          RPC_URL: ${{ secrets.RPC_URL }}
+        run: |
+          set -euo pipefail
+          npm ci --prefix payout --ignore-scripts --omit=dev --no-audit --no-fund
+          code=0
+          line="$(node payout/payout.mjs check)" || code=$?
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --quiet origin payout-check; then
+            git worktree add --quiet -B payout-check notes origin/payout-check
+          else
+            git worktree add --quiet --orphan -b payout-check notes
+          fi
+          cd notes
+          echo "$line" >> checks.txt
+          git add checks.txt
+          git commit --quiet -m "$(echo "$line" | sed 's/^20[^ ]* //' | cut -c1-200)"
+          git push --quiet origin payout-check
+          exit "$code"
