@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Item } from "./layout/Details";
-import { balanceWidth, CREDIT_RATE, formatBalance, shownBalance } from "@/lib/balance";
+import { balanceWidth, CREDIT_RATE, formatBalance, type OfficialCount, shownBalance } from "@/lib/balance";
 
 // How long "+$0.00004" stays before the pill shows the day's total again.
 const GAIN_MS = 2400;
@@ -64,6 +64,7 @@ function Amount({ credits }: { credits: number }) {
 interface BalanceProps {
   // Verified credits. Null until the ledger is read, so nobody sees a false zero.
   credits: number | null;
+  official: OfficialCount;
   today: number;
   gain: ReturnType<typeof useGain>;
   open: boolean;
@@ -76,7 +77,7 @@ interface BalanceProps {
   tight?: boolean;
 }
 
-export function Balance({ credits, today, gain, open, onOpen, place, small, tight }: BalanceProps) {
+export function Balance({ credits, official, today, gain, open, onOpen, place, small, tight }: BalanceProps) {
   const earning = gain.credits > 0;
   const chip = earning && (
     <span className="gain" key={gain.count}>
@@ -92,19 +93,20 @@ export function Balance({ credits, today, gain, open, onOpen, place, small, tigh
         : today > 0
           ? ["up", `+${formatBalance(today)} today`]
           : ["", "Nothing earned yet today"];
+  const counted = official ? shownBalance(official.credits) : "not available";
   return (
     <button
       type="button"
       ref={place}
       className={(small ? "purse" : "balance") + (tight ? " tight" : "") + (earning ? " earning" : "")}
       title="Balance"
-      aria-label={`Balance${credits === null ? "" : " " + shownBalance(credits)}. ${note}`}
+      aria-label={`Estimated balance${credits === null ? "" : " " + shownBalance(credits)}. Official ${counted}. ${note}`}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={onOpen}
     >
       <span className="field">
-        Balance {!small && <ChevronRight size={14} />}
+        {small ? "Estimate" : "Estimated balance"} {!small && <ChevronRight size={14} />}
       </span>
       {amount}
       {small ? (
@@ -115,26 +117,34 @@ export function Balance({ credits, today, gain, open, onOpen, place, small, tigh
           {chip}
         </span>
       )}
+      {!small && (
+        <span className="official">
+          Official <b>{official ? counted : "—"}</b>
+        </span>
+      )}
     </button>
   );
 }
 
 interface BalancePanelProps {
   credits: number | null;
+  official: OfficialCount;
   today: number;
   anchor: HTMLElement;
   onDismiss: () => void;
 }
 
-export function BalancePanel({ credits, today, anchor, onDismiss }: BalancePanelProps) {
+export function BalancePanel({ credits, official, today, anchor, onDismiss }: BalancePanelProps) {
   return (
     <Details label="Balance" anchor={anchor} onDismiss={onDismiss}>
-      <Item name="Verified credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
+      <Item name="Official credits">{official ? official.credits.toLocaleString() : "Not available"}</Item>
+      <Item name="Estimated credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
       {credits !== null && <Item name="Earned today">{today.toLocaleString()}</Item>}
       <Item name="Rate">{CREDIT_RATE}</Item>
       <p>
-        This is this computer’s own estimate. The WHY record keeper holds the official count. Credits can’t be redeemed
-        yet. Final redeem ratio subject to change.
+        The estimate is this computer’s own. The official count comes from the WHY record keeper, and this app checks its
+        signature. It pays each job once, and only for a real review. Credits can’t be redeemed yet. Final redeem ratio
+        subject to change.
       </p>
     </Details>
   );

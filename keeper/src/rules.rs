@@ -1,7 +1,7 @@
 //! Rule 4: only checked work with a readable AI answer counts, and pay never
 //! follows a number the worker wrote about itself.
 
-use crate::audit_labor::NodeContribution;
+use crate::audit_labor::{copies_the_instructions, NodeContribution};
 
 /// Flat pay for one check of a paid result.
 pub const CHECK_CREDITS: u32 = 40;
@@ -63,22 +63,8 @@ pub fn unreadable(result: &NodeContribution) -> Option<&'static str> {
     if notes.is_empty() {
         return Some("the AI answer is empty");
     }
-    if !result.findings.is_empty()
-        && result
-            .findings
-            .iter()
-            .all(|finding| is_example(&finding.title))
-    {
+    if copies_the_instructions(notes, &result.findings) {
         return Some("the AI copied the example from its instructions");
     }
     None
-}
-
-/// Titles that stand in the app's own instructions, so not an answer.
-fn is_example(title: &str) -> bool {
-    let title = title.trim().to_ascii_lowercase();
-    title.is_empty()
-        || title == "vulnerability title"
-        || title == "finding or security lead title"
-        || title.contains("withdraw() skips fee accrual")
 }

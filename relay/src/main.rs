@@ -62,6 +62,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ),
             ping: ping::Behaviour::default(),
         })?
+        // The keeper and quiet nodes stay connected instead of dialling anew.
+        .with_swarm_config(|config| {
+            config.with_idle_connection_timeout(std::time::Duration::from_secs(10 * 60))
+        })
         .build();
 
     swarm.listen_on(format!("/ip4/0.0.0.0/tcp/{port}").parse::<Multiaddr>()?)?;

@@ -5,6 +5,8 @@ import {
   isWorkUnitBlocked,
   loadWorkUnitFailures,
   MAX_WORK_UNIT_FAILURES,
+  NO_PAUSE,
+  notePause,
   pickWorkUnit,
   recordWorkUnitFailure,
   saveWorkUnitFailures,
@@ -12,6 +14,7 @@ import {
   WORK_UNIT_FAILURE_EXPIRY_MS,
   WORK_UNIT_FAILURE_RETRY_MS,
   WORK_UNIT_FAILURES_STORAGE_KEY,
+  WORKER_PAUSE_MS,
   type WorkUnitFailures,
   workUnitKey,
 } from "./workUnitRetry";
@@ -293,5 +296,26 @@ describe("persistence", () => {
     });
     expect(loadWorkUnitFailures(malformed, 0).size).toBe(0);
     expect(loadWorkUnitFailures(undefined, 0).size).toBe(0);
+  });
+});
+
+describe("pausing a worker that keeps failing", () => {
+  const run = (...outcomes: Parameters<typeof notePause>[1][]) =>
+    outcomes.reduce((pause, outcome) => notePause(pause, outcome, 1_000), NO_PAUSE);
+
+  it("pauses after three failures in a row, whatever the job", () => {
+    expect(run("failed", "failed").until).toBe(0);
+    expect(run("failed", "failed", "failed").until).toBe(1_000 + WORKER_PAUSE_MS);
+  });
+  it("starts over after a success, and ignores runs that say nothing about the computer", () => {
+    expect(run("failed", "failed", "submitted", "failed", "failed").until).toBe(0);
+    expect(run("failed", "gated", "stale", "failed").until).toBe(0);
+    expect(run("failed", "gated", "failed", "stale", "failed").until).toBeGreaterThan(0);
+  });
+  it("pauses again when the one try after a pause fails too", () => {
+    const paused = run("failed", "failed", "failed");
+    const later = 1_000 + WORKER_PAUSE_MS;
+    expect(notePause(paused, "failed", later).until).toBe(later + WORKER_PAUSE_MS);
+    expect(notePause(paused, "submitted", later)).toEqual(NO_PAUSE);
   });
 });

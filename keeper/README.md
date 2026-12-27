@@ -35,6 +35,15 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 - Use a fresh data folder on the day the official count begins: the first start sets that date.
 - Back up the data folder. `keeper.key` is the keeper's identity and stays private.
 
+## Why the count cannot be forged
+
+- **Signed.** The keeper signs every count with `keeper.key`. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
+- **Sealed.** Each payment carries a seal over itself and the payment before it. The database refuses to change or remove one.
+- **Open.** `/` is the count, `/payments?after=N` every payment, `/evidence?result=ID` the signed originals behind one.
+- **Remembered.** `node check-count.mjs` recomputes all of it. A GitHub workflow does so every hour and notes each new count on the branch `official-count`, so a rewritten past would show, even if WHY did it.
+
+Whoever has `keeper.key` can sign as the keeper. If it is ever lost or stolen, a release with a new identity is needed.
+
 ## What it cannot prevent
 
 - One person with two computers, or two keys, can check their own work.

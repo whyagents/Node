@@ -24,6 +24,9 @@ export function shownBalance(credits: number) {
   return cents.format(Math.floor((credits * 100) / CREDITS_PER_DOLLAR) / 100);
 }
 
+// This computer's figure on the official count. Null while it could not be read or checked.
+export type OfficialCount = { credits: number; asOf: string } | null;
+
 // The width of the shown amount in units of its size, so that a longer one can shrink to fit.
 export function balanceWidth(shown: string) {
   const digits = shown.replace(/\D/g, "").length;

@@ -10,6 +10,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
 import { Balance, BalancePanel, useGain } from "@/components/Balance";
+import type { OfficialCount } from "@/lib/balance";
 import { checksToday, creditsToday, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
@@ -41,6 +42,8 @@ import {
   isWorkUnitBlocked,
   loadWorkUnitFailures,
   MAX_WORK_UNIT_FAILURES,
+  NO_PAUSE,
+  notePause,
   pickWorkUnit,
   saveWorkUnitFailures,
   type WorkUnitAttempt,
@@ -377,6 +380,8 @@ function AppContent() {
   const [, setAutoBusy] = useState(false);
   const [, setAutoPulse] = useState("Autonomous guardian loop starting.");
   const [lastRunError, setLastRunError] = useState<string | null>(null);
+  const workerPause = useRef(NO_PAUSE);
+  const [pausedUntil, setPausedUntil] = useState(0);
   const runtimeStartedAtRef = useRef<number | null>(null);
   const lastPhaseRef = useRef("");
   const autoBusyRef = useRef(false);
@@ -694,6 +699,9 @@ function AppContent() {
       return;
     }
     confirmModel(runtimeProvider, selectedModel);
+    // Pressing Start is a fresh try.
+    workerPause.current = NO_PAUSE;
+    setPausedUntil(0);
     setAutoMode((current) => ({
       ...current,
       autoVerifier: true,
@@ -1296,6 +1304,8 @@ function AppContent() {
     saveWorkUnitFailures(window.localStorage, failures, Date.now());
     // The node sends no closing progress event for a run that ended without a submission.
     if (outcome.kind !== "submitted") setLatestRuntimeProgress(null);
+    workerPause.current = notePause(workerPause.current, outcome.kind, Date.now());
+    setPausedUntil(workerPause.current.until);
     setLastRunError(outcome.kind === "failed" ? (outcome.error instanceof Error ? outcome.error.message : String(outcome.error)) : null);
 
     if (outcome.kind === "stale") {
@@ -1415,6 +1425,11 @@ function AppContent() {
         pushAutoPulse(`Waiting for ${runtimeProviderLabel}`, "warn");
         return;
       }
+      if (Date.now() < workerPause.current.until) {
+        pushAutoPulse("Worker paused after repeated failures", "warn");
+        return;
+      }
+      setPausedUntil(0);
       if (autoMode.autoWorker) {
         const worked = await autoWorkerNextUnit();
         if (worked) return;
@@ -1518,10 +1533,35 @@ function AppContent() {
 
   const credits = networkSummary ? creditSummary.total : null;
   const gain = useGain(credits);
+  // Read again every minute. A count that fails its check never replaces a good one, and one
+  // that has been missing for a while is not shown as if it were current.
+  const [official, setOfficial] = useState<OfficialCount>(null);
+  useEffect(() => {
+    if (!native || !agentId) return;
+    let stopped = false;
+    let failures = 0;
+    const read = () =>
+      p2p.getOfficialCount().then(
+        (count) => {
+          failures = 0;
+          if (!stopped) setOfficial(count);
+        },
+        (error) => {
+          console.warn("Official count not available", error);
+          if (++failures >= 5 && !stopped) setOfficial(null);
+        },
+      );
+    void read();
+    const timer = window.setInterval(read, 60_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [native, agentId]);
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [balancePlace, setBalancePlace] = useState<HTMLButtonElement | null>(null);
   const balance = (look: { small?: boolean; tight?: boolean }) => (
-    <Balance credits={credits} today={earnedToday} gain={gain} open={balanceOpen} onOpen={() => setBalanceOpen(true)}
+    <Balance credits={credits} official={official} today={earnedToday} gain={gain} open={balanceOpen} onOpen={() => setBalanceOpen(true)}
       place={setBalancePlace} {...look} />
   );
   const readout: ReadoutState = {
@@ -1531,6 +1571,7 @@ function AppContent() {
     returning: creditSummary.total > 0,
     held: selfPendingVerificationCount >= MAX_SELF_PENDING_CONTRIBUTIONS ? selfPendingVerificationCount : 0,
     lastRunError,
+    pausedUntil,
     hasModel: !!runtimeModel, findingModels: !runtimeStatus, reviewing: runtimeActive, finished: runtimeRecentlyFinished && workModeEnabled,
     campaign: active?.protocolName, scope: active ? campaignFocus(active) : undefined,
     phase: latestRuntimeProgress?.phase,
@@ -1597,7 +1638,7 @@ function AppContent() {
       </WorkerControls>
 
       {balanceOpen && balancePlace && (
-        <BalancePanel credits={credits} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
+        <BalancePanel credits={credits} official={official} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
       )}
       {receiptInspectorMode && (
         <Details label="Receipt inspector" onDismiss={closeInspector}>

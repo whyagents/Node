@@ -513,6 +513,9 @@ Artifact Two independently returns:
   count actual active peer links rather than local/self state. Rendezvous
   discovery dials now respect peer failure cooldowns, preventing stale peer
   records from repeatedly consuming relay circuit budget.
+- v0.18.2 fits each review to the local model's context window, refuses results
+  that only repeat the instructions, and shows the signed official count. It keeps
+  the v0.18.1 network and ledger.
 - v0.18.1 starts WHY Mainnet: a fresh `why-mainnet-v1` ledger, the `/why/atp/1`
   protocol and the `why.mainnet.v1` namespace. Older versions cannot connect.
   A record keeper holds the official count. New nodes learn about old finished

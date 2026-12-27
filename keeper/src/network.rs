@@ -23,10 +23,15 @@ use tokio::{
     net::TcpListener,
 };
 
-use crate::{book::Book, wire};
+use crate::{
+    atp::{agent_id, sign_canonical},
+    book::Book,
+    wire,
+};
 
 const MAX_MESSAGE: u64 = 8 * 1024 * 1024;
 const MAX_CONNECTIONS: usize = 400;
+const PAYMENTS_PER_PAGE: i64 = 1_000;
 
 pub type SharedBook = Arc<Mutex<Book>>;
 
@@ -190,18 +195,49 @@ fn register(swarm: &mut Swarm<Keeper>, namespace: &rendezvous::Namespace, relay:
     }
 }
 
-/// Publish the count: any web request gets the same read-only answer.
-pub async fn publish(listener: TcpListener, book: SharedBook) {
+/// The count with the keeper's signature over everything else in it.
+pub fn signed_count(book: &Book, key: &Keypair) -> Result<Value, String> {
+    let mut count = book.count(now_ms())?;
+    count["keeper"] = agent_id(&key.public()).into();
+    count["signature"] = sign_canonical(key, &count)?.into();
+    Ok(count)
+}
+
+/// `/` is the signed count, `/payments?after=N` every payment behind it, and
+/// `/evidence?result=ID` the signed originals of one result. All read-only.
+fn page(book: &Book, key: &Keypair, path: &str) -> Result<Option<Value>, String> {
+    if path == "/" {
+        signed_count(book, key).map(Some)
+    } else if path == "/payments" {
+        book.payments(0, PAYMENTS_PER_PAGE).map(Some)
+    } else if let Some(after) = path.strip_prefix("/payments?after=") {
+        match after.parse() {
+            Ok(after) => book.payments(after, PAYMENTS_PER_PAGE).map(Some),
+            Err(_) => Ok(None),
+        }
+    } else if let Some(id) = path.strip_prefix("/evidence?result=") {
+        book.evidence(id)
+    } else {
+        Ok(None)
+    }
+}
+
+pub async fn publish(listener: TcpListener, book: SharedBook, key: Keypair) {
+    let key = Arc::new(key);
     while let Ok((mut stream, _)) = listener.accept().await {
-        let book = book.clone();
+        let (book, key) = (book.clone(), key.clone());
         tokio::spawn(tokio::time::timeout(Duration::from_secs(10), async move {
-            let _ = stream.read(&mut [0u8; 2048]).await;
-            let count = book
+            let mut request = [0u8; 2048];
+            let read = stream.read(&mut request).await.unwrap_or(0);
+            let request = String::from_utf8_lossy(&request[..read]).to_string();
+            let path = request.split(' ').nth(1).unwrap_or("/");
+            let answer = book
                 .lock()
                 .map_err(|e| e.to_string())
-                .and_then(|b| b.count(now_ms()));
-            let (status, body) = match count {
-                Ok(count) => ("200 OK", format!("{count:#}\n")),
+                .and_then(|book| page(&book, &key, path));
+            let (status, body) = match answer {
+                Ok(Some(answer)) => ("200 OK", format!("{answer:#}\n")),
+                Ok(None) => ("404 Not Found", "{}\n".to_string()),
                 Err(_) => ("503 Service Unavailable", "{}\n".to_string()),
             };
             let _ = stream

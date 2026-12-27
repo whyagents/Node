@@ -20,9 +20,9 @@ use tokio::{select, sync::mpsc, time::MissedTickBehavior};
 use crate::{
     atp::{agent_id, create_signed_envelope, AtpAck, AtpEnvelope, AtpVerb},
     audit_labor::{
-        signed_autonomous_finality_verification, verify_signed_contribution, AuditWorkUnitClaim,
-        ContributionArtifact, CreditAllocation, NodeContribution, ProtocolAuditCampaign,
-        VerificationEvidence, VerificationResult, WORK_UNIT_CLAIM_TTL_MS,
+        automatic_decision, signed_autonomous_finality_verification, verify_signed_contribution,
+        AuditWorkUnitClaim, ContributionArtifact, CreditAllocation, NodeContribution,
+        ProtocolAuditCampaign, VerificationEvidence, VerificationResult, WORK_UNIT_CLAIM_TTL_MS,
     },
     bundle::export_receipt_bundle,
     state::{P2pState, PeerInfo},
@@ -3774,12 +3774,13 @@ fn issue_network_verifications_for_candidates(
         let evidence_ref = format!("contribution:{}", contribution.receipt_hash);
         let evidence_hash = crate::audit_labor::sha256_ref(evidence_ref.as_bytes());
         let evidence_size = evidence_ref.len() as u64;
+        let (decision, reason_code, reason) = automatic_decision(&contribution);
         let verification = match signed_autonomous_finality_verification(
             keypair,
             &contribution,
-            "accepted".to_string(),
-            "AUTONOMOUS_FINALITY_ACCEPTED".to_string(),
-            "Independent network verifier accepted the signed Cognition Proof and receipt for immediate ATP finality.".to_string(),
+            decision.to_string(),
+            reason_code.to_string(),
+            reason.to_string(),
             vec![VerificationEvidence {
                 label: "signed Cognition Proof receipt".to_string(),
                 reference: evidence_ref,

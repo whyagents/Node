@@ -7,11 +7,13 @@ use serde_json::{json, Value};
 
 use crate::{
     audit_labor::{
-        sha256_ref, AuditFinding, AuditWorkUnit, ContributionArtifact, CoverageItem,
-        NodeContribution, ProtocolAuditCampaign, RuntimeDescriptor, StructuredFindingMetadata,
+        copies_the_instructions, is_placeholder_text, sha256_ref, AuditFinding, AuditWorkUnit,
+        ContributionArtifact, CoverageItem, NodeContribution, ProtocolAuditCampaign,
+        RuntimeDescriptor, StructuredFindingMetadata,
     },
     audit_profile::RepositoryTarget,
     github,
+    job_fit::{self, cut, JobFit, ANSWER_RULES, SHORT_RULES},
     model_kinds::{self, CanChat},
 };
 
@@ -28,77 +30,16 @@ const CLOUD_MAX_FILE_BYTES: usize = 48_000;
 const CLOUD_MAX_CONTEXT_BYTES: usize = 700_000;
 /// Cap on files pulled in purely because a seed file referenced them.
 const MAX_DEPENDENCY_FILES: usize = 24;
-const MAX_MODEL_OUTPUT_TOKENS: u32 = 6_500;
+/// The longest wait for one answer. A claim lasts 15 minutes, and a result signed
+/// later is refused, so a run has to end inside it (see `RUN_LIMIT` in commands.rs).
+const ANSWER_TIME_LIMIT: Duration = Duration::from_secs(9 * 60);
+/// A second request that repairs an unreadable answer has to fit in as well.
+const REPAIR_TIME_LIMIT: Duration = Duration::from_secs(150);
+const REPAIR_ONLY_BEFORE: Duration = Duration::from_secs(7 * 60);
+const TOO_SLOW: &str = "The AI needed more than 9 minutes for one answer.";
 const OLLAMA_MAX_ATTEMPTS: u8 = 3;
 const OLLAMA_RETRY_DELAYS_MS: [u64; 2] = [750, 2_000];
 const STRUCTURED_OUTPUT_SYSTEM_PROMPT: &str = "You are CYPHES Audit Skill. Return exactly one valid JSON object that matches the CYPHES Cognition Proof schema. Do not include prose, markdown fences, or commentary outside JSON.";
-const STRUCTURED_OUTPUT_CONTRACT: &str = r#"
-# Required Cognition Proof Output
-Return exactly one JSON object with the fields shown below.
-
-Field rules — read these before copying the shape:
-- "severity" is exactly one of: informational, low, medium, high, critical.
-  Emit a single value. Never emit a list or a joined string.
-- "status" is exactly one of: candidate, non_reportable, duplicate, invalid,
-  needs_review, needs_reproduction.
-- "title" names the specific defect and where it lives. Never emit a generic
-  label or a copy of this instruction text.
-- "impact" is required for any finding at low severity or above, and must state
-  who can reach the code, whether a mitigation is already present, and whether
-  the bad state is reachable with realistic values. Use null only for
-  informational findings.
-- "evidence" entries cite a file path from the supplied context, plus a function
-  or line where you have one, and must come from the file being accused.
-- "exploitPath" (optional) is a concise walk of the attack path: who calls what,
-  in what order, to reach the bad state. Omit for informational findings.
-- "filePath" (optional) is the exact repository-relative path of the file being
-  accused (e.g. "contracts/Vault.sol"). Must match a file in the supplied context.
-- "function" (optional) is the function name being accused.
-- "line" (optional) is the integer line number of the defect.
-- "reproductionSteps" (optional) is a list of concrete steps to reproduce on a
-  testnet/fork. Omit when not applicable.
-
-Shape (illustration only — do not copy these values):
-
-{
-  "summaryMarkdown": "Markdown notes using the headings from the skill pack, starting with the pass objective.",
-  "findings": [
-    {
-      "id": "CYPHES-LOCAL-001",
-      "title": "withdraw() skips fee accrual when totalSupply is zero",
-      "severity": "low",
-      "status": "candidate",
-      "impact": "Reachable by any depositor when the vault is empty. No mitigation: the early return at line 214 precedes _accrue(). Bounded to one accrual period, no fund loss.",
-      "evidence": ["contracts/Vault.sol: withdraw(), line 214 - early return before _accrue()"],
-      "exploitPath": "depositor calls withdraw() when totalSupply is zero; early return at line 214 skips _accrue()",
-      "filePath": "contracts/Vault.sol",
-      "function": "withdraw",
-      "line": 214,
-      "reproductionSteps": ["Deploy Vault with zero supply", "Call withdraw() as any depositor", "Observe fee accrual skipped"],
-      "reportable": false
-    }
-  ],
-  "coverage": [
-    {
-      "area": "exploit-class matrix",
-      "status": "completed",
-      "evidence": ["contracts/Vault.sol: reentrancy, authorization, rounding reviewed"]
-    }
-  ],
-  "commands": ["Traced withdraw() call path to _accrue() and compared against deposit()"]
-}
-
-Rules:
-- Use an empty findings array when no vulnerability is found.
-- Coverage must be non-empty and evidence-backed. Name the files and functions
-  you reviewed; do not restate the area label as its own evidence.
-- Models do not decide reportability. Emit status:candidate for a lead worth
-  validating and keep reportable:false. CYPHES may promote it only during the
-  dedicated finding-validation work unit after scope and exploitability gates.
-- A no-issue result is valid only when coverage explains what was checked.
-- Do not invent line numbers, tools, commands, or findings.
-"#;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalModelList {
@@ -151,21 +92,32 @@ struct ContextBudget {
     max_files: usize,
     max_file_bytes: usize,
     max_total_bytes: usize,
+    /// A small window gets a few chosen files, cut to fit, not a broad selection.
+    compact: bool,
 }
 
 impl ContextBudget {
-    fn for_runtime(provider: &str, model: &str) -> Self {
+    fn for_runtime(provider: &str, model: &str, fit: JobFit) -> Self {
         if provider_class(provider, model) == "cloud-proxy" {
             Self {
                 max_files: CLOUD_MAX_SELECTED_FILES,
                 max_file_bytes: CLOUD_MAX_FILE_BYTES,
                 max_total_bytes: CLOUD_MAX_CONTEXT_BYTES,
+                compact: false,
+            }
+        } else if fit.compact() {
+            Self {
+                max_files: 4,
+                max_file_bytes: fit.prompt_bytes(),
+                max_total_bytes: fit.prompt_bytes(),
+                compact: true,
             }
         } else {
             Self {
                 max_files: MAX_SELECTED_FILES,
                 max_file_bytes: MAX_FILE_BYTES,
-                max_total_bytes: MAX_CONTEXT_BYTES,
+                max_total_bytes: MAX_CONTEXT_BYTES.min(fit.prompt_bytes()),
+                compact: false,
             }
         }
     }
@@ -330,10 +282,13 @@ pub async fn run_local_audit_skill(
         18,
         None,
     );
+    let model_client = model_client()?;
+    let fit = job_fit(&model_client, provider, model).await;
     let context = repository_context(
         &client,
         campaign,
-        ContextBudget::for_runtime(provider, model),
+        &work_unit.kind,
+        ContextBudget::for_runtime(provider, model, fit),
     )
     .await?;
 
@@ -350,39 +305,30 @@ pub async fn run_local_audit_skill(
     }
 
     emit_progress(app, campaign, work_unit, "Building model prompt", 32, None);
-    let prompt = build_prompt(campaign, work_unit, &context, prior_contributions);
+    let prompt = build_prompt(campaign, work_unit, &context, prior_contributions, fit);
     let input_hash = sha256_ref(prompt.as_bytes());
-    let skill_hash = sha256_ref(effective_skill_text(campaign).as_bytes());
+    let skill_hash = sha256_ref(effective_skill_text(campaign, fit).as_bytes());
 
     emit_progress(app, campaign, work_unit, "Running local model", 44, None);
     let started = Instant::now();
-    let mut model_output = match provider {
-        "lmstudio" => {
-            run_openai_compatible_chat(
-                app,
-                campaign,
-                work_unit,
-                &client,
-                lmstudio_endpoint(),
-                model,
-                &prompt,
-            )
-            .await?
+    let first = ask_model(
+        app,
+        campaign,
+        work_unit,
+        &model_client,
+        provider,
+        model,
+        fit,
+        &prompt,
+    )
+    .await;
+    let mut model_output = first.map_err(|error| {
+        if error.starts_with(TOO_SLOW) && fit.shrink(model) {
+            format!("{error} WHY gives it smaller jobs from now on.")
+        } else {
+            error
         }
-        "ollama" => {
-            run_ollama_chat(
-                app,
-                campaign,
-                work_unit,
-                &client,
-                ollama_endpoint(),
-                model,
-                &prompt,
-            )
-            .await?
-        }
-        _ => return Err("unsupported local model provider".to_string()),
-    };
+    })?;
     let mut elapsed = started.elapsed();
     let mut tokens_per_second = model_output
         .tokens_per_second
@@ -405,7 +351,7 @@ pub async fn run_local_audit_skill(
     let mut parsed = parse_model_output(&model_output.content);
     let mut structured_repair_attempted = false;
     let mut structured_repair_succeeded = false;
-    if parsed.parser_fallback {
+    if parsed.parser_fallback && started.elapsed() < REPAIR_ONLY_BEFORE {
         structured_repair_attempted = true;
         emit_progress(
             app,
@@ -415,35 +361,19 @@ pub async fn run_local_audit_skill(
             80,
             tokens_per_second,
         );
-        let repair_prompt = build_repair_prompt(&model_output.content);
+        let repair_prompt = build_repair_prompt(&model_output.content, fit);
         let repair_started = Instant::now();
-        if let Ok(repair_output) = match provider {
-            "lmstudio" => {
-                run_openai_compatible_chat(
-                    app,
-                    campaign,
-                    work_unit,
-                    &client,
-                    lmstudio_endpoint(),
-                    model,
-                    &repair_prompt,
-                )
-                .await
-            }
-            "ollama" => {
-                run_ollama_chat(
-                    app,
-                    campaign,
-                    work_unit,
-                    &client,
-                    ollama_endpoint(),
-                    model,
-                    &repair_prompt,
-                )
-                .await
-            }
-            _ => Err("unsupported local model provider".to_string()),
-        } {
+        let repair = ask_model(
+            app,
+            campaign,
+            work_unit,
+            &model_client,
+            provider,
+            model,
+            fit,
+            &repair_prompt,
+        );
+        if let Ok(Ok(repair_output)) = tokio::time::timeout(REPAIR_TIME_LIMIT, repair).await {
             let repaired = parse_model_output(&repair_output.content);
             if !repaired.parser_fallback {
                 elapsed = started.elapsed();
@@ -462,6 +392,10 @@ pub async fn run_local_audit_skill(
             }
         }
     }
+    // The network refuses such a result, so do not sign it.
+    if copies_the_instructions(&parsed.notes_markdown, &parsed.findings) {
+        return Err("The AI repeated its instructions instead of reviewing the code.".to_string());
+    }
     apply_validation_reportability(&mut parsed, campaign, work_unit);
     if parsed.parser_fallback {
         emit_progress(
@@ -476,7 +410,11 @@ pub async fn run_local_audit_skill(
     let output_hash = sha256_ref(model_output.content.as_bytes());
     let provider_class = provider_class(provider, model).to_string();
     let declared_parameter_tier = declared_parameter_tier(model);
-    let context_window_tokens = declared_context_window_tokens(model);
+    let context_window_tokens = if fit == JobFit::cloud() {
+        declared_context_window_tokens(model)
+    } else {
+        Some(fit.window)
+    };
     let runtime_json = serde_json::to_vec_pretty(&json!({
         "provider": provider,
         "providerLabel": provider_label(provider),
@@ -573,6 +511,62 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|error| error.to_string())
 }
 
+/// For answers. Slow computers get time; one that is gone is noticed at once.
+fn model_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(ANSWER_TIME_LIMIT)
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+async fn job_fit(client: &reqwest::Client, provider: &str, model: &str) -> JobFit {
+    if provider_class(provider, model) == "cloud-proxy" {
+        return JobFit::cloud();
+    }
+    let window = if provider == "ollama" {
+        job_fit::ollama_window(client, ollama_endpoint(), model).await
+    } else {
+        job_fit::lmstudio_window(client, lmstudio_endpoint(), model).await
+    };
+    JobFit::new(model, window, is_gpt_oss(model))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn ask_model(
+    app: &EventSink,
+    campaign: &ProtocolAuditCampaign,
+    work_unit: &AuditWorkUnit,
+    client: &reqwest::Client,
+    provider: &str,
+    model: &str,
+    fit: JobFit,
+    prompt: &str,
+) -> Result<ModelOutput, String> {
+    if provider == "ollama" {
+        let endpoint = ollama_endpoint();
+        run_ollama_chat(
+            app, campaign, work_unit, client, endpoint, model, fit, prompt,
+        )
+        .await
+    } else {
+        let endpoint = lmstudio_endpoint();
+        run_openai_compatible_chat(
+            app, campaign, work_unit, client, endpoint, model, fit, prompt,
+        )
+        .await
+    }
+}
+
+/// Say plainly when an answer ran out of time.
+fn model_error(what: &str, error: reqwest::Error) -> String {
+    if error.is_timeout() && !error.is_connect() {
+        TOO_SLOW.to_string()
+    } else {
+        format!("{what}: {error}")
+    }
+}
+
 fn emit_progress(
     app: &EventSink,
     campaign: &ProtocolAuditCampaign,
@@ -633,6 +627,7 @@ async fn list_ollama_models(endpoint: &str) -> Result<(Vec<String>, CanChat), St
     Ok((models, can_chat))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_openai_compatible_chat(
     app: &EventSink,
     campaign: &ProtocolAuditCampaign,
@@ -640,32 +635,54 @@ async fn run_openai_compatible_chat(
     client: &reqwest::Client,
     endpoint: &str,
     model: &str,
+    fit: JobFit,
     prompt: &str,
 ) -> Result<ModelOutput, String> {
-    let response = client
-        .post(format!("{endpoint}/chat/completions"))
-        .json(&json!({
-            "model": model,
-            "temperature": model_temperature(model),
-            "max_tokens": MAX_MODEL_OUTPUT_TOKENS,
-            "stream": true,
-            "stream_options": {
-                "include_usage": true
+    let mut body = json!({
+        "model": model,
+        "temperature": model_temperature(model),
+        "max_tokens": fit.answer_tokens,
+        "stream": true,
+        "stream_options": {
+            "include_usage": true
+        },
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "review",
+                "strict": true,
+                "schema": job_fit::answer_schema()
+            }
+        },
+        "messages": [
+            {
+                "role": "system",
+                "content": STRUCTURED_OUTPUT_SYSTEM_PROMPT
             },
-            "messages": [
-                {
-                    "role": "system",
-                    "content": STRUCTURED_OUTPUT_SYSTEM_PROMPT
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ]
-        }))
-        .send()
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ]
+    });
+    let send = |body: Value| {
+        client
+            .post(format!("{endpoint}/chat/completions"))
+            .json(&body)
+            .send()
+    };
+    let mut response = send(body.clone())
         .await
-        .map_err(|error| format!("Local model request failed: {error}"))?;
+        .map_err(|error| model_error("Local model request failed", error))?;
+    if response.status().is_client_error() {
+        // Some servers cannot hold a model to a schema. The words still ask for it.
+        body.as_object_mut()
+            .expect("request body")
+            .remove("response_format");
+        response = send(body)
+            .await
+            .map_err(|error| model_error("Local model request failed", error))?;
+    }
     if !response.status().is_success() {
         return Err(format!("Local model returned {}", response.status()));
     }
@@ -678,7 +695,7 @@ async fn run_openai_compatible_chat(
     let mut tokens_per_second = None;
     let mut done = false;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| format!("Local model stream failed: {error}"))?;
+        let chunk = chunk.map_err(|error| model_error("Local model stream failed", error))?;
         buffer.push_str(&String::from_utf8_lossy(&chunk));
         while let Some(index) = buffer.find('\n') {
             let line = buffer.drain(..=index).collect::<String>();
@@ -735,6 +752,7 @@ async fn run_openai_compatible_chat(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_ollama_chat(
     app: &EventSink,
     campaign: &ProtocolAuditCampaign,
@@ -742,12 +760,17 @@ async fn run_ollama_chat(
     client: &reqwest::Client,
     endpoint: &str,
     model: &str,
+    fit: JobFit,
     prompt: &str,
 ) -> Result<ModelOutput, String> {
+    let mut body = ollama_request_body(model, prompt, fit);
     for attempt in 1..=OLLAMA_MAX_ATTEMPTS {
-        match run_ollama_chat_once(app, campaign, work_unit, client, endpoint, model, prompt).await
-        {
+        match run_ollama_chat_once(app, campaign, work_unit, client, endpoint, model, &body).await {
             Ok(output) => return Ok(output),
+            // An Ollama too old for a schema still takes plain JSON mode.
+            Err(error) if error.bad_request && body["format"].is_object() => {
+                body["format"] = Value::String("json".to_string());
+            }
             Err(error) if error.retryable && attempt < OLLAMA_MAX_ATTEMPTS => {
                 let delay_ms = ollama_retry_delay_ms(attempt);
                 tracing::warn!(
@@ -793,6 +816,7 @@ fn ollama_retry_delay_ms(attempt: u8) -> u64 {
 struct OllamaRequestError {
     message: String,
     retryable: bool,
+    bad_request: bool,
 }
 
 impl OllamaRequestError {
@@ -800,6 +824,7 @@ impl OllamaRequestError {
         Self {
             message: message.into(),
             retryable: true,
+            bad_request: false,
         }
     }
 
@@ -807,6 +832,17 @@ impl OllamaRequestError {
         Self {
             message: message.into(),
             retryable: false,
+            bad_request: false,
+        }
+    }
+
+    /// Running out of time is not retried: the same job would take as long again.
+    fn request(what: &str, error: reqwest::Error) -> Self {
+        let retryable = !error.is_timeout();
+        Self {
+            message: model_error(what, error),
+            retryable,
+            bad_request: false,
         }
     }
 }
@@ -817,18 +853,23 @@ fn ollama_cloud_model(model: &str) -> bool {
         .is_some_and(|(_, tag)| tag.to_ascii_lowercase().contains("cloud"))
 }
 
-fn ollama_request_body(model: &str, prompt: &str) -> Value {
+fn ollama_request_body(model: &str, prompt: &str, fit: JobFit) -> Value {
     let think_override = std::env::var("CYPHES_OLLAMA_THINK").ok();
-    build_ollama_request_body(model, prompt, think_override.as_deref())
+    build_ollama_request_body(model, prompt, fit, think_override.as_deref())
 }
 
-fn build_ollama_request_body(model: &str, prompt: &str, think_override: Option<&str>) -> Value {
+fn build_ollama_request_body(
+    model: &str,
+    prompt: &str,
+    fit: JobFit,
+    think_override: Option<&str>,
+) -> Value {
     let mut body = json!({
         "model": model,
         "stream": true,
         "options": {
             "temperature": model_temperature(model),
-            "num_predict": MAX_MODEL_OUTPUT_TOKENS
+            "num_predict": fit.answer_tokens
         },
         "messages": [
             {
@@ -844,7 +885,12 @@ fn build_ollama_request_body(model: &str, prompt: &str, think_override: Option<&
     // Ollama Cloud does not currently support structured-output constraints.
     // Keep the strict prompt and validate/repair the returned JSON locally.
     if !ollama_cloud_model(model) {
-        body["format"] = Value::String("json".to_string());
+        body["format"] = job_fit::answer_schema();
+    }
+    // Named only when Ollama did not say what it uses: naming another size than the
+    // loaded one makes it load the model again.
+    if fit.ask_for_window {
+        body["options"]["num_ctx"] = json!(fit.window);
     }
     // gpt-oss reasons at "medium" by default. On full audit prompts that spends
     // the entire output cap on thinking and never emits the JSON answer
@@ -903,16 +949,14 @@ async fn run_ollama_chat_once(
     client: &reqwest::Client,
     endpoint: &str,
     model: &str,
-    prompt: &str,
+    body: &Value,
 ) -> Result<ModelOutput, OllamaRequestError> {
     let response = client
         .post(format!("{endpoint}/api/chat"))
-        .json(&ollama_request_body(model, prompt))
+        .json(body)
         .send()
         .await
-        .map_err(|error| {
-            OllamaRequestError::retryable(format!("Ollama audit request failed: {error}"))
-        })?;
+        .map_err(|error| OllamaRequestError::request("Ollama audit request failed", error))?;
     let status = response.status();
     let content_type = response
         .headers()
@@ -926,7 +970,10 @@ async fn run_ollama_chat_once(
             if status.as_u16() == 408 || status.as_u16() == 429 || status.is_server_error() {
                 OllamaRequestError::retryable(error)
             } else {
-                OllamaRequestError::terminal(error)
+                OllamaRequestError {
+                    bad_request: status.as_u16() == 400,
+                    ..OllamaRequestError::terminal(error)
+                }
             },
         );
     }
@@ -945,9 +992,8 @@ async fn run_ollama_chat_once(
     let mut done_reason = None;
     let mut done_seen = false;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| {
-            OllamaRequestError::retryable(format!("Ollama stream failed: {error}"))
-        })?;
+        let chunk =
+            chunk.map_err(|error| OllamaRequestError::request("Ollama stream failed", error))?;
         raw_bytes += chunk.len();
         stream_chunks += 1;
         buffer.push_str(&String::from_utf8_lossy(&chunk));
@@ -1186,6 +1232,7 @@ struct ModelOutput {
 async fn repository_context(
     client: &reqwest::Client,
     campaign: &ProtocolAuditCampaign,
+    kind: &str,
     budget: ContextBudget,
 ) -> Result<RepositoryContext, String> {
     let repository = &campaign.repository;
@@ -1207,7 +1254,15 @@ async fn repository_context(
         .map(|entry| entry.path.clone())
         .collect::<Vec<_>>();
     let scoped_paths = scoped_paths_from_campaign(campaign);
-    let seed_paths = select_context_files(&blobs, &scoped_paths, budget);
+    let seed_paths = if budget.compact {
+        let files = blobs
+            .iter()
+            .map(|entry| (entry.path.clone(), entry.size.unwrap_or(0)))
+            .collect::<Vec<_>>();
+        job_fit::files_for_small_window(&files, &scoped_paths, kind, budget.max_files)
+    } else {
+        select_context_files(&blobs, &scoped_paths, budget)
+    };
     let mut selected_files = Vec::new();
     let mut total_bytes = 0usize;
 
@@ -1360,7 +1415,7 @@ fn target_source_absent_run(
             context_window_tokens: declared_context_window_tokens(model),
             app_version: Some(env!("CARGO_PKG_VERSION").to_string()),
             worker_mode: Some("verifier-and-worker".to_string()),
-            skill_hash: Some(sha256_ref(effective_skill_text(campaign).as_bytes())),
+            skill_hash: Some(sha256_ref(AUDIT_SKILL_TEXT.as_bytes())),
             input_hash: Some(input_hash),
             output_hash: Some(sha256_ref(notes_markdown.as_bytes())),
             tokens_per_second: None,
@@ -1729,100 +1784,137 @@ async fn fetch_raw_file(
         .map_err(|error| format!("raw file read failed for {path}: {error}"))
 }
 
+/// The job as text, never longer than the AI can read. What must not be missing
+/// comes first and last; the code fills the room in between.
 fn build_prompt(
     campaign: &ProtocolAuditCampaign,
     work_unit: &AuditWorkUnit,
     context: &RepositoryContext,
     prior_contributions: &[NodeContribution],
+    fit: JobFit,
 ) -> String {
-    let skill_text = effective_skill_text(campaign);
-    let attachment_digest = attachment_digest(campaign);
+    let room = fit.prompt_bytes();
+    let list = |items: &[String]| {
+        if items.is_empty() {
+            "not supplied".to_string()
+        } else {
+            items.join("; ")
+        }
+    };
+    let inventory = context
+        .inventory
+        .iter()
+        .take(250)
+        .map(|path| format!("- {path}"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut prompt = format!(
-        "{}\n\n\
-         # Campaign\n\
-         Protocol: {}\n\
-         Repository: {} at {}\n\
-         Skill pack: {} {} ({})\n\
-         Custom SKILL hash: {}\n\
-         Scope:\n{}\n\n\
-         Audit brief:\n{}\n\n\
-         In-scope impacts: {}\n\
-         Out-of-scope: {}\n\n\
-         # Requester Attachments\n{}\n\n\
-         # Work Unit\n\
-         Kind: {}\n\
-         Title: {}\n\
-         Instructions: {}\n\n\
-         # Repository Inventory\n\
-         Tree truncated by GitHub: {}\n\
-         Files inventoried: {}\n{}\n\n\
-         # Prior Accepted Or Submitted CYPHES Passes\n{}\n\n\
-         # Selected File Context\n",
-        skill_text,
-        campaign.protocol_name,
+        "{}\n\n# Campaign\nProtocol: {}\nRepository: {} at {}\nScope:\n{}\n",
+        cut(&effective_skill_text(campaign, fit), room / 3),
+        cut(&campaign.protocol_name, 200),
         campaign.repository.full_name,
         campaign.repository.commit_sha,
-        campaign.skill_pack.skill_pack_id,
-        campaign.skill_pack.version,
-        campaign.skill_pack.hash,
-        campaign.custom_skill_hash.as_deref().unwrap_or("none"),
-        campaign.scope_text,
-        campaign
-            .audit_brief_text
-            .as_deref()
-            .unwrap_or("No requester audit brief supplied."),
-        if campaign.impacts_in_scope.is_empty() {
-            "not supplied".to_string()
-        } else {
-            campaign.impacts_in_scope.join("; ")
-        },
-        if campaign.out_of_scope.is_empty() {
-            "not supplied".to_string()
-        } else {
-            campaign.out_of_scope.join("; ")
-        },
-        attachment_digest,
-        work_unit.kind,
-        work_unit.title,
-        work_unit.instructions,
-        context.truncated,
-        context.inventory.len(),
-        context
-            .inventory
-            .iter()
-            .take(250)
-            .map(|path| format!("- {path}"))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        prior_contribution_digest(prior_contributions)
+        cut(&campaign.scope_text, room / 14),
     );
-
-    for file in &context.selected_files {
+    if !fit.compact() {
         prompt.push_str(&format!(
-            "\n## {}\n```text\n{}\n```\n",
-            file.path, file.content
+            "\nAudit brief:\n{}\n\nIn-scope impacts: {}\nOut-of-scope: {}\n",
+            cut(
+                campaign
+                    .audit_brief_text
+                    .as_deref()
+                    .unwrap_or("No requester audit brief supplied."),
+                room / 20
+            ),
+            cut(&list(&campaign.impacts_in_scope), room / 40),
+            cut(&list(&campaign.out_of_scope), room / 40),
         ));
     }
-    prompt.push_str(STRUCTURED_OUTPUT_CONTRACT);
+    if !campaign.attachments.is_empty() {
+        prompt.push_str(&format!(
+            "\n# Requester Attachments\n{}\n",
+            cut(&attachment_digest(campaign), room / 8)
+        ));
+    }
+    prompt.push_str(&format!(
+        "\n# Repository Inventory\nFiles inventoried: {}{}\n{}\n",
+        context.inventory.len(),
+        if context.truncated {
+            " (list cut by GitHub)"
+        } else {
+            ""
+        },
+        cut(&inventory, room / 14),
+    ));
+    let prior = prior_contribution_digest(prior_contributions);
+    if !prior.is_empty() {
+        prompt.push_str(&format!(
+            "\n# Prior CYPHES Passes\n{}\n",
+            cut(&prior, room / 12)
+        ));
+    }
+    let ending = format!(
+        "\n# Work Unit\nKind: {}\nTitle: {}\nInstructions: {}\n{}",
+        work_unit.kind,
+        cut(&work_unit.title, 200),
+        cut(&work_unit.instructions, room / 14),
+        ANSWER_RULES,
+    );
+
+    prompt.push_str("\n# Selected File Context\n");
+    for file in &context.selected_files {
+        // Heading, fence and the note about a cut.
+        let frame = file.path.len() + 60;
+        let left = room.saturating_sub(prompt.len() + ending.len() + frame);
+        if left < 300 {
+            break;
+        }
+        let shown = cut(&file.content, left);
+        prompt.push_str(&format!(
+            "\n## {}{}\n```text\n{}\n```\n",
+            file.path,
+            if shown.len() < file.content.len() {
+                " (cut, the file goes on)"
+            } else {
+                ""
+            },
+            shown
+        ));
+    }
+    prompt.push_str(&ending);
     prompt
 }
 
-fn build_repair_prompt(previous_output: &str) -> String {
+fn build_repair_prompt(previous_output: &str, fit: JobFit) -> String {
+    let room = fit
+        .prompt_bytes()
+        .saturating_sub(ANSWER_RULES.len() + 300)
+        .min(24_000);
     format!(
         "{}\n\n# Previous Model Output To Repair\n```text\n{}\n```\n\nReturn only the repaired JSON object. Preserve true security meaning; do not invent findings.",
-        STRUCTURED_OUTPUT_CONTRACT,
-        truncate_bytes(previous_output, 24_000)
+        ANSWER_RULES,
+        cut(previous_output, room)
     )
 }
 
-fn effective_skill_text(campaign: &ProtocolAuditCampaign) -> String {
+/// The review method. Its own output section is left out: `ANSWER_RULES` says it
+/// in words, and the filled-in example there was being handed back as a review.
+fn effective_skill_text(campaign: &ProtocolAuditCampaign, fit: JobFit) -> String {
+    let method = if fit.compact() {
+        SHORT_RULES
+    } else {
+        AUDIT_SKILL_TEXT
+            .split("## Required Output")
+            .next()
+            .unwrap_or(AUDIT_SKILL_TEXT)
+    };
     match campaign.custom_skill_text.as_deref() {
         Some(custom) if !custom.trim().is_empty() => format!(
             "{}\n\n# Requester Custom SKILL.md Overlay\n\n{}",
-            AUDIT_SKILL_TEXT,
+            method,
             custom.trim()
         ),
-        _ => AUDIT_SKILL_TEXT.to_string(),
+        _ => method.to_string(),
     }
 }
 
@@ -1854,11 +1946,10 @@ fn attachment_digest(campaign: &ProtocolAuditCampaign) -> String {
 }
 
 fn prior_contribution_digest(contributions: &[NodeContribution]) -> String {
-    if contributions.is_empty() {
-        return "No prior passes supplied for this campaign run.".to_string();
-    }
     contributions
         .iter()
+        // A copied answer in here would be copied again.
+        .filter(|prior| !copies_the_instructions(&prior.notes_markdown, &prior.findings))
         .take(8)
         .map(|contribution| {
             let findings = if contribution.findings.is_empty() {
@@ -2196,34 +2287,6 @@ fn finding_has_bounty_grade_evidence(finding: &AuditFinding, commands: &[String]
     has_code_location_signal(&combined)
         && has_exploit_path_signal(&combined)
         && has_reproduction_signal(&combined, commands)
-}
-
-fn is_placeholder_text(value: &str) -> bool {
-    let normalized = value.trim().to_ascii_lowercase();
-    normalized.is_empty()
-        || normalized == "vulnerability title"
-        || normalized == "finding or security lead title"
-        || normalized == "impact statement or null"
-        || normalized == "potential security impact"
-        || normalized == "short evidence-backed audit summary"
-        || normalized.contains("file/function/line")
-        || normalized.contains("line 123")
-        || normalized.contains("contract.sol")
-        || normalized.contains("artifact hash: 0x")
-        // Strings lifted verbatim from the illustration in
-        // STRUCTURED_OUTPUT_CONTRACT and skill pack v0.6.
-        //
-        // v0.4 used obviously-fake placeholders, and weak models echoed them
-        // ("finding or security lead title" was the single most common finding
-        // title on the network). v0.5 replaced them with a realistic example to
-        // teach shape — and llama3.2:3b immediately began returning the new
-        // example verbatim instead. A realistic placeholder is worse than an
-        // obvious one: it looks like a genuine finding. Any model that returns
-        // the example is not reporting, so treat it as placeholder text.
-        || normalized.contains("withdraw() skips fee accrual")
-        || normalized.contains("early return before _accrue")
-        || normalized.contains("traced withdraw() call path")
-        || normalized.contains("markdown notes using the headings")
 }
 
 fn has_code_location_signal(value: &str) -> bool {
@@ -2826,7 +2889,7 @@ mod tests {
 
     #[test]
     fn repair_prompt_contains_cognition_proof_contract() {
-        let prompt = build_repair_prompt("plain prose");
+        let prompt = build_repair_prompt("plain prose", JobFit::new("m", Some(4_096), false));
         assert!(prompt.contains("Required Cognition Proof Output"));
         assert!(prompt.contains("Return only the repaired JSON object"));
         assert!(prompt.contains("coverage"));
@@ -2893,18 +2956,32 @@ mod tests {
     fn ollama_cloud_requests_omit_unsupported_structured_output_format() {
         // Built with an explicit (absent) override so the assertions hold
         // whatever CYPHES_OLLAMA_THINK is set to in the test environment.
-        let cloud = build_ollama_request_body("deepseek-v4-flash:0731-cloud", "prompt", None);
+        let cloud = build_ollama_request_body(
+            "deepseek-v4-flash:0731-cloud",
+            "prompt",
+            JobFit::cloud(),
+            None,
+        );
         assert!(cloud.get("format").is_none());
         assert_eq!(cloud["stream"], true);
 
-        let local = build_ollama_request_body("deepseek-r1:32b", "prompt", None);
-        assert_eq!(local["format"], "json");
+        let local = build_ollama_request_body(
+            "deepseek-r1:32b",
+            "prompt",
+            JobFit::new("m", Some(8_192), false),
+            None,
+        );
+        assert_eq!(local["format"], job_fit::answer_schema());
+        assert!(local["options"].get("num_ctx").is_none());
+        assert_eq!(local["options"]["num_predict"], 8_192 / 3);
         assert!(local.get("think").is_none());
         assert_eq!(local["options"]["temperature"], 0.0);
 
-        let gpt_oss = build_ollama_request_body("gpt-oss:20b", "prompt", None);
+        let gpt_oss =
+            build_ollama_request_body("gpt-oss:20b", "prompt", JobFit::new("m", None, true), None);
         assert_eq!(gpt_oss["think"], "low");
-        assert_eq!(gpt_oss["format"], "json");
+        // This server did not say its window, so the request names one.
+        assert_eq!(gpt_oss["options"]["num_ctx"], 4_096);
         assert_eq!(gpt_oss["options"]["temperature"], 1.0);
     }
 
@@ -2951,7 +3028,12 @@ mod tests {
         // Other model families take a boolean `think`, not levels.
         assert_eq!(ollama_think_level("deepseek-r1:32b", Some("high")), None);
         assert_eq!(ollama_think_level("qwen3:8b", Some("low")), None);
-        let body = build_ollama_request_body("openai/gpt-oss-20b", "prompt", Some("high"));
+        let body = build_ollama_request_body(
+            "openai/gpt-oss-20b",
+            "prompt",
+            JobFit::cloud(),
+            Some("high"),
+        );
         assert_eq!(body["think"], "high");
         assert_eq!(body["options"]["temperature"], 1.0);
     }
@@ -3010,6 +3092,7 @@ mod tests {
             &client,
             &format!("http://{address}"),
             "deepseek-v4-flash:0731-cloud",
+            JobFit::cloud(),
             "prompt",
         )
         .await
@@ -3163,7 +3246,11 @@ mod tests {
         let selected = select_context_files(
             &blobs,
             &["contracts/UniswapV2ERC20.sol".to_string()],
-            ContextBudget::for_runtime("ollama", "llama3.2:3b"),
+            ContextBudget::for_runtime(
+                "ollama",
+                "llama3.2:3b",
+                JobFit::new("m", Some(131_072), false),
+            ),
         );
 
         assert_eq!(selected[0], "contracts/UniswapV2ERC20.sol");
@@ -3172,8 +3259,12 @@ mod tests {
 
     #[test]
     fn cloud_runtime_gets_a_larger_context_budget_than_local() {
-        let local = ContextBudget::for_runtime("ollama", "llama3.2:3b");
-        let cloud = ContextBudget::for_runtime("ollama", "glm-5.2:cloud");
+        let local = ContextBudget::for_runtime(
+            "ollama",
+            "llama3.2:3b",
+            JobFit::new("m", Some(131_072), false),
+        );
+        let cloud = ContextBudget::for_runtime("ollama", "glm-5.2:cloud", JobFit::cloud());
 
         assert_eq!(local.max_files, MAX_SELECTED_FILES);
         assert_eq!(local.max_total_bytes, MAX_CONTEXT_BYTES);
@@ -3243,7 +3334,7 @@ contract FraxlendPair is FraxlendPairCore {
         let deps = dependency_paths(
             &selected,
             &blobs,
-            ContextBudget::for_runtime("ollama", "glm-5.2:cloud"),
+            ContextBudget::for_runtime("ollama", "glm-5.2:cloud", JobFit::cloud()),
         );
 
         // Both the base contract carrying `nonReentrant` and the guard itself.
@@ -3264,5 +3355,184 @@ contract FraxlendPair is FraxlendPairCore {
         assert_eq!(normalize_scoped_path("https://github.com/x/y"), None);
         assert_eq!(normalize_scoped_path("../secret"), None);
         assert_eq!(normalize_scoped_path("repository root"), None);
+    }
+
+    fn context(files: &[(&str, usize)]) -> RepositoryContext {
+        RepositoryContext {
+            inventory: (0..900).map(|n| format!("contracts/File{n}.sol")).collect(),
+            selected_files: files
+                .iter()
+                .map(|(path, size)| SelectedFile {
+                    path: path.to_string(),
+                    content: "function pay() external { total += 1; }\n".repeat(size / 40),
+                })
+                .collect(),
+            truncated: false,
+        }
+    }
+
+    #[test]
+    fn every_job_fits_the_window_and_keeps_what_matters() {
+        let campaign = scoped_campaign(&"A long scope line about fees. ".repeat(400));
+        let work_unit = validation_work_unit(&campaign);
+        let context = context(&[("contracts/Vault.sol", 90_000), ("contracts/B.sol", 90_000)]);
+        for window in [4_096, 8_192, 32_768, 131_072] {
+            let fit = JobFit::new("m", Some(window), false);
+            let prompt = build_prompt(&campaign, &work_unit, &context, &[], fit);
+            assert!(
+                prompt.len() <= fit.prompt_bytes(),
+                "{window}: {} > {}",
+                prompt.len(),
+                fit.prompt_bytes()
+            );
+            assert!(prompt.contains("## contracts/Vault.sol"), "{window}");
+            assert!(prompt.contains("function pay()"), "{window}");
+            assert!(prompt.contains("Validate scope and reproduce"), "{window}");
+            assert!(prompt
+                .trim_end()
+                .ends_with("Do not invent line numbers, files or findings."));
+            // Nothing in a job may read like a finished review.
+            assert!(!prompt.contains("withdraw() skips fee accrual"), "{window}");
+            assert!(!prompt.contains("Vault.sol: withdraw()"), "{window}");
+        }
+        // Even the smallest window is mostly spent on code.
+        let small = JobFit::new("m", Some(4_096), false);
+        let prompt = build_prompt(&campaign, &work_unit, &context, &[], small);
+        let code = prompt.matches("function pay()").count() * 40;
+        assert!(code * 5 > prompt.len() * 2, "{code} of {}", prompt.len());
+        assert!(prompt.contains("contracts/Vault.sol (cut, the file goes on)"));
+    }
+
+    /// Answers one request after another with the given status and body, and
+    /// returns the requests it got.
+    async fn stand_in(
+        answers: Vec<(u16, String)>,
+        delay: Duration,
+    ) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut requests = vec![];
+            for (status, body) in answers {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut part = [0u8; 16_384];
+                loop {
+                    let read = socket.read(&mut part).await.unwrap();
+                    request.extend_from_slice(&part[..read]);
+                    let text = String::from_utf8_lossy(&request).to_string();
+                    let Some((head, rest)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
+                    let length = head
+                        .to_ascii_lowercase()
+                        .split("content-length: ")
+                        .nth(1)
+                        .and_then(|rest| rest.lines().next()?.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if rest.len() >= length {
+                        break;
+                    }
+                }
+                requests.push(String::from_utf8_lossy(&request).to_string());
+                tokio::time::sleep(delay).await;
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+            }
+            requests
+        });
+        (address, server)
+    }
+
+    #[tokio::test]
+    async fn asks_ollama_for_its_window_and_an_old_one_gets_plain_json() {
+        let running = r#"{"models":[{"name":"small:latest","context_length":8192}]}"#;
+        let (address, server) = stand_in(
+            vec![(200, "{}".to_string()), (200, running.to_string())],
+            Duration::ZERO,
+        )
+        .await;
+        let client = model_client().unwrap();
+        assert_eq!(
+            job_fit::ollama_window(&client, &address, "small").await,
+            Some(8_192)
+        );
+        let asked = server.await.unwrap();
+        assert!(asked[0].starts_with("POST /api/generate") && !asked[0].contains("num_ctx"));
+
+        let done = r#"{"message":{"content":"{}"},"done":true}"#.to_string() + "\n";
+        let (address, server) =
+            stand_in(vec![(400, "{}".to_string()), (200, done)], Duration::ZERO).await;
+        let campaign = scoped_campaign("");
+        let fit = JobFit::new("m", Some(4_096), false);
+        run_ollama_chat(
+            &EventSink::headless(),
+            &campaign,
+            &validation_work_unit(&campaign),
+            &client,
+            &address,
+            "small",
+            fit,
+            "job",
+        )
+        .await
+        .unwrap();
+        let asked = server.await.unwrap();
+        assert!(asked[0].contains(r#""format":{"#) && asked[1].contains(r#""format":"json""#));
+    }
+
+    #[tokio::test]
+    async fn a_server_without_schemas_is_asked_again_in_words() {
+        let done = "data: {\"choices\":[{\"delta\":{\"content\":\"{}\"}}]}\n\ndata: [DONE]\n";
+        let (address, server) = stand_in(
+            vec![(400, "{}".to_string()), (200, done.to_string())],
+            Duration::ZERO,
+        )
+        .await;
+        let campaign = scoped_campaign("");
+        let output = run_openai_compatible_chat(
+            &EventSink::headless(),
+            &campaign,
+            &validation_work_unit(&campaign),
+            &model_client().unwrap(),
+            &address,
+            "small",
+            JobFit::new("m", Some(4_096), false),
+            "job",
+        )
+        .await
+        .unwrap();
+        assert_eq!(output.content, "{}");
+        let asked = server.await.unwrap();
+        assert!(asked[0].contains("json_schema") && !asked[1].contains("json_schema"));
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_takes_too_long_is_not_tried_three_times() {
+        let (address, _server) =
+            stand_in(vec![(200, String::new()); 3], Duration::from_secs(5)).await;
+        let campaign = scoped_campaign("");
+        let started = Instant::now();
+        let error = run_ollama_chat(
+            &EventSink::headless(),
+            &campaign,
+            &validation_work_unit(&campaign),
+            &reqwest::Client::builder()
+                .timeout(Duration::from_millis(300))
+                .build()
+                .unwrap(),
+            &address,
+            "small",
+            JobFit::new("m", Some(4_096), false),
+            "job",
+        )
+        .await
+        .unwrap_err();
+        assert!(error.starts_with(TOO_SLOW), "{error}");
+        assert!(started.elapsed() < Duration::from_millis(700));
     }
 }

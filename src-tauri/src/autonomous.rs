@@ -62,6 +62,8 @@ pub struct AutonomousState {
     work_units_today: u32,
     day: Option<i64>,
     failed_work_units: HashMap<String, WorkUnitFailure>,
+    failures_in_a_row: u32,
+    paused_until_ms: u64,
     last_idle_log_ms: Option<u64>,
 }
 
@@ -78,7 +80,30 @@ struct WorkUnitFailure {
     abandoned: bool,
 }
 
+/// After this many failed runs in a row, whatever the job, the computer is the
+/// likely cause. It then waits, tries one job, and waits again if that fails too.
+/// The desktop app does the same in src/lib/workUnitRetry.ts.
+const FAILURES_BEFORE_PAUSE: u32 = 3;
+const PAUSE_MS: u64 = 60 * 60 * 1000;
+
 impl AutonomousState {
+    fn note_run(&mut self, succeeded: bool, now_ms: u64) -> bool {
+        if succeeded {
+            self.failures_in_a_row = 0;
+            return false;
+        }
+        self.failures_in_a_row = (self.failures_in_a_row + 1).min(FAILURES_BEFORE_PAUSE);
+        if self.failures_in_a_row < FAILURES_BEFORE_PAUSE {
+            return false;
+        }
+        self.paused_until_ms = now_ms + PAUSE_MS;
+        true
+    }
+
+    fn is_paused(&self, now_ms: u64) -> bool {
+        now_ms < self.paused_until_ms
+    }
+
     fn roll_day(&mut self, now_ms: i64) {
         let today = now_ms / 86_400_000;
         if self.day != Some(today) {
@@ -313,6 +338,10 @@ pub async fn tick(
         return;
     }
 
+    if counters.is_paused(crate::store::now_millis()) {
+        return;
+    }
+
     // 2. Backpressure. Mirrors the cockpit's selfPending gate.
     match store.pending_contribution_count_for_worker(local_agent_id) {
         Ok(pending) if pending >= MAX_PENDING_CONTRIBUTIONS_PER_WORKER => {
@@ -402,6 +431,7 @@ pub async fn tick(
             Ok(contribution) => {
                 counters.clear_failure(store, &campaign_id, &work_unit_id);
                 counters.work_units_today += 1;
+                counters.note_run(true, crate::store::now_millis());
                 tracing::info!(
                     campaign = %campaign_id,
                     work_unit = %work_unit_id,
@@ -429,6 +459,13 @@ pub async fn tick(
                     %error,
                     "[CONTRIBUTE] work unit failed"
                 );
+                if counters.note_run(false, crate::store::now_millis()) {
+                    tracing::warn!(
+                        failures = FAILURES_BEFORE_PAUSE,
+                        "[CONTRIBUTE] pausing work for an hour after repeated failures; \
+                         receipt checks go on"
+                    );
+                }
                 if failure.abandoned {
                     tracing::info!(
                         campaign = %campaign_id,
@@ -673,5 +710,18 @@ mod tests {
             first.retry_after_ms + WORK_UNIT_CLAIM_TTL_MS
         );
         assert!(!counters.retry_ready("campaign", "unit", second.retry_after_ms - 1));
+    }
+
+    #[test]
+    fn repeated_failures_pause_the_worker_and_a_success_ends_the_count() {
+        let mut state = AutonomousState::default();
+        assert!(!state.note_run(false, 0) && !state.note_run(false, 0));
+        assert!(!state.note_run(true, 0));
+        assert!(!state.note_run(false, 0) && !state.note_run(false, 0));
+        assert!(state.note_run(false, 1_000));
+        assert!(state.is_paused(PAUSE_MS) && !state.is_paused(1_000 + PAUSE_MS));
+        // One try after the pause; if it fails too, the next pause starts.
+        assert!(state.note_run(false, 2 * PAUSE_MS));
+        assert!(state.is_paused(2 * PAUSE_MS + 1));
     }
 }

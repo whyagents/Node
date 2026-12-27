@@ -123,6 +123,10 @@ export function useP2P() {
     return dashboard;
   }
 
+  async function getOfficialCount() {
+    return invoke<{ credits: number; asOf: string }>("get_official_count");
+  }
+
   // With the credits for each receipt, which take longer to read.
   async function getCampaignReport(campaignId: string) {
     return invoke<CampaignReportSnapshot>("get_campaign_snapshot", { campaignId });
@@ -435,6 +439,7 @@ export function useP2P() {
     loadAudits,
     loadProtocolCampaigns,
     refreshNetworkDashboard,
+    getOfficialCount,
     getCampaignSnapshot,
     getCampaignReport,
     listGuardianTargets,
