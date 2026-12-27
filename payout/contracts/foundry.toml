@@ -1,0 +1,33 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["../node_modules"]
+allow_paths = ["../node_modules"]
+remappings = ["@openzeppelin/contracts/=../node_modules/@openzeppelin/contracts/"]
+solc_version = "0.8.34"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+deny = "warnings"
+
+[lint]
+# Dates here are days apart; the seconds a block proposer can shift do not matter.
+exclude_lints = ["block-timestamp"]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 128
+depth = 96
+fail_on_revert = true
+
+# The long run before a release: FOUNDRY_PROFILE=long forge test
+[profile.long.fuzz]
+runs = 20000
+
+[profile.long.invariant]
+runs = 1000
+depth = 300
+fail_on_revert = true
