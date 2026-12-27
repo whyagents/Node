@@ -1,7 +1,10 @@
 # CYPHES Network Manifest
 
-`bootstrap.json` is the default network control document fetched by CYPHES
-desktop nodes at startup.
+`why-mainnet.json` is the network control document that WHY Node v0.18.1 and newer
+fetch at startup.
+
+**Do not edit `bootstrap.json`.** Older versions read it live for the previous
+network. Pointing it at WHY Mainnet would mix the two.
 
 The document currently publishes the externally verified CYPHES-operated
 developer endpoint. Its `online` status means relay and rendezvous passed the
@@ -33,7 +36,7 @@ Runtime overrides:
 ```bash
 export CYPHES_RELAY_ADDR=/dns4/host/tcp/4001/p2p/PEER_ID
 export CYPHES_RENDEZVOUS_ADDR="$CYPHES_RELAY_ADDR"
-export CYPHES_RENDEZVOUS_NAMESPACE=cyphes.repository-audit.v0.15.1
+export CYPHES_RENDEZVOUS_NAMESPACE=why.mainnet.v1
 ```
 
 Release builds can instead pin the address at compile time with

@@ -4,9 +4,8 @@ WHY. Node calls the signed work packet for the repository-audit profile a
 **Cognition Proof**. An independent peer can link its verification decision to
 the worker's receipt. A valid acceptance determines the ATP Credit allocation.
 
-Every new paid contribution carries a Cognition Proof packet. v0.17.0 keeps the
-`cyphes-final-testnet-v0.16.0` ledger marker as the mainnet genesis identifier
-and continues serializing that packet through the legacy `defenseProof` wire
+Every new paid contribution carries a Cognition Proof packet. v0.18.1 starts
+the fresh `why-mainnet-v1` ledger and continues serializing that packet through the legacy `defenseProof` wire
 alias/profile so rolling verifier nodes validate the same canonical
 contribution hash. The app, docs, schema, and UI still refer to the primitive as
 a Cognition Proof. The packet binds six things into the worker receipt:

@@ -1,6 +1,6 @@
 # ATP Credit Trust Model
 
-Status: v0.6.2 testnet seed
+Status: WHY Mainnet, v0.18.1
 
 CYPHES has two different trust layers. They should not be confused.
 
@@ -34,7 +34,7 @@ structured findings and a parser-fallback marker can still be preserved as an
 artifact, but it earns only 10% of the normal worker/verifier allocation.
 
 The UI displays only independently verified, receipt-derived credits as earned
-ATP. If someone edits `~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3` and inserts a fake allocation,
+ATP. If someone edits `~/.cyphes/why-mainnet-v1.sqlite3` and inserts a fake allocation,
 the credit summary recomputes trust from the signed contribution and verifier
 records and ignores the forged row.
 
@@ -52,8 +52,9 @@ Submitted, awaiting independent verifier
 
 ## What This Is Not Yet
 
-Verified ATP is still not a token, escrow balance, payout claim, or globally
-canonical chain balance. Each node keeps local SQLite state. CYPHES can verify
+Verified ATP is still not a token, escrow balance or payout claim. The app shows
+this computer's own estimate; the official count is kept by one
+[record keeper](../keeper/README.md) that WHY runs. Each node keeps local SQLite state. CYPHES can verify
 receipt integrity and reject obvious local tampering, but there is not yet a
 distributed consensus mechanism or on-chain settlement contract. The dollar balance
 in the app is a display of this node's own verified credits at a provisional ratio.

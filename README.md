@@ -61,8 +61,9 @@ flowchart LR
   V -->|accepted| L["ATP work ledger"]
 ```
 
-ATP Credits record verified work in the current ledger. The app shows your verified
-credits as a balance at 1 credit = $0.00001. Credits can't be redeemed yet, and the
+ATP Credits record verified work on WHY Mainnet, which starts at zero with v0.18.1.
+The app shows this computer's own estimate as a balance at 1 credit = $0.00001; the
+[WHY record keeper](keeper/README.md) holds the official count. Credits can't be redeemed yet, and the
 final redeem ratio is subject to change. Node's signed receipts
 attest to the work and verifier decisions represented in the packet. Proofs
 that bind inference to committed model weights are a separate line of research
@@ -222,10 +223,13 @@ Verifier-only is the default and is deliberately useful on its own: network
 settlement stalls when no independent verifier is online, and a verifier node
 spends no inference budget.
 
-## Mainnet Genesis Archive
+## Archive Of The Previous Network
 
-The v0.16.2 release preserves the final public CYPHES ledger as mainnet genesis
-state:
+WHY Mainnet starts at zero with v0.18.1. Credits from earlier versions stay in the
+old ledger file on each computer as history. They are not part of WHY Mainnet or
+its official count.
+
+The v0.16.2 release preserved the public CYPHES ledger of that time:
 
 - Contributions: `6,068`
 - Verifications: `6,015`
@@ -509,6 +513,10 @@ Artifact Two independently returns:
   count actual active peer links rather than local/self state. Rendezvous
   discovery dials now respect peer failure cooldowns, preventing stale peer
   records from repeatedly consuming relay circuit budget.
+- v0.18.1 starts WHY Mainnet: a fresh `why-mainnet-v1` ledger, the `/why/atp/1`
+  protocol and the `why.mainnet.v1` namespace. Older versions cannot connect.
+  A record keeper holds the official count. New nodes learn about old finished
+  work, and checks a node cannot store are no longer sent again and again.
 - v0.17.4 is a non-mandatory Mainnet model-scoring release. `glm-5.2` earns a
   `20.0x` tier on measured output: 3.75 findings per pass at 53% unique titles
   and 81 tok/s across 102 passes, and 102/102 of those passes carried three or
@@ -680,7 +688,7 @@ The node creates:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
+~/.cyphes/why-mainnet-v1.sqlite3
 ~/.cyphes/receipts/
 ```
 
@@ -689,7 +697,7 @@ Do not copy `identity.key` between people or machines.
 ## Default Internet Network
 
 At startup, the node fetches
-[`network/bootstrap.json`](network/bootstrap.json). Once its relay and
+[`network/why-mainnet.json`](network/why-mainnet.json). Once its relay and
 rendezvous addresses are published, a desktop node automatically:
 
 1. connects to the CYPHES infrastructure identity;

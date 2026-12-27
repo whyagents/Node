@@ -59,7 +59,7 @@ read-only. The legacy localStorage key is used only as one-time migration input.
 The Rust backend:
 
 - loads or creates `~/.cyphes/identity.key`;
-- stores ATP state in `~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3`;
+- stores ATP state in `~/.cyphes/why-mainnet-v1.sqlite3`;
 - protects both files with owner-only permissions on Unix;
 - canonicalizes ATP payloads with RFC 8785 JCS;
 - signs and verifies envelopes with the libp2p Ed25519 identity;
@@ -68,7 +68,7 @@ The Rust backend:
   rendezvous registrations;
 - connects peers directly or through Circuit Relay v2;
 - exposes QUIC, TCP, WebSocket, Identify, Ping, and DCUtR behavior;
-- negotiates `/cyphes/atp/0.15.1` request/response streams;
+- negotiates `/why/atp/1` request/response streams;
 - commits inbound envelopes before returning an ACK;
 - binds each ATP issuer to the authenticated libp2p source;
 - synchronizes locally issued envelopes when a peer is discovered;
@@ -101,7 +101,7 @@ Default paths:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
+~/.cyphes/why-mainnet-v1.sqlite3
 ~/.cyphes/receipts/
 ```
 

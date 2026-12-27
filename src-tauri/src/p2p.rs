@@ -20,9 +20,9 @@ use tokio::{select, sync::mpsc, time::MissedTickBehavior};
 use crate::{
     atp::{agent_id, create_signed_envelope, AtpAck, AtpEnvelope, AtpVerb},
     audit_labor::{
-        signed_autonomous_finality_verification, AuditWorkUnitClaim, ContributionArtifact,
-        CreditAllocation, NodeContribution, ProtocolAuditCampaign, VerificationEvidence,
-        VerificationResult, WORK_UNIT_CLAIM_TTL_MS,
+        signed_autonomous_finality_verification, verify_signed_contribution, AuditWorkUnitClaim,
+        ContributionArtifact, CreditAllocation, NodeContribution, ProtocolAuditCampaign,
+        VerificationEvidence, VerificationResult, WORK_UNIT_CLAIM_TTL_MS,
     },
     bundle::export_receipt_bundle,
     state::{P2pState, PeerInfo},
@@ -33,12 +33,14 @@ use crate::{
     worker::SignedExecutionResult,
 };
 
-pub const ATP_PROTOCOL: &str = "/cyphes/atp/0.15.1";
-pub const DEFAULT_RENDEZVOUS_NAMESPACE: &str = "cyphes.repository-audit.v0.15.1";
+pub const ATP_PROTOCOL: &str = "/why/atp/1";
+pub const DEFAULT_RENDEZVOUS_NAMESPACE: &str = "why.mainnet.v1";
 const LABOR_WIRE_COMPAT_APP_VERSION: &str = "0.15.1";
+// `network/bootstrap.json` stays as it is: apps older than v0.18.1 read it live
+// for the previous network.
 const DEFAULT_NETWORK_CONFIG_URL: &str =
-    "https://raw.githubusercontent.com/CYPHES-ATP/Node/main/network/bootstrap.json";
-const EMBEDDED_NETWORK_CONFIG_JSON: &str = include_str!("../../network/bootstrap.json");
+    "https://raw.githubusercontent.com/whyagents/Node/main/network/why-mainnet.json";
+const EMBEDDED_NETWORK_CONFIG_JSON: &str = include_str!("../../network/why-mainnet.json");
 const MAX_WIRE_REQUEST_BYTES: u64 = 32 * 1024 * 1024;
 // Response codec read limit. Kept symmetric with the request limit so a node
 // that fell behind can pull a large catch-up bundle instead of truncating the
@@ -59,6 +61,10 @@ const RELAY_RESERVATION_RETRY_AFTER: Duration = Duration::from_secs(45);
 const LABOR_AUTO_VERIFY_LIMIT: usize = 8;
 const LABOR_AUTO_VERIFY_SCAN_LIMIT: usize = 512;
 const LABOR_INVENTORY_LIMIT: usize = 512;
+/// How far the first check of a bundle moves on with every sync round.
+const VERIFICATION_ROTATION_STEP: usize = 61;
+/// Checks at the head of a request that keep their place: the newest ones.
+const NEWEST_VERIFICATIONS_FIRST: usize = 32;
 const MAX_BROADCAST_PEERS_PER_TICK: usize = 32;
 const MAX_DISCOVERY_DIAL_CANDIDATES: usize = 2;
 const MAX_DISCOVERY_PEER_DIALS_PER_TICK: usize = 3;
@@ -2687,31 +2693,54 @@ fn build_labor_object_bundle(store: &AtpStore, request: LaborObjectRequest) -> L
         };
     }
 
-    let mut contributions = store
+    let requested = store
         .contributions_by_ids(&request.contribution_ids)
         .unwrap_or_default();
-    let verification_contributions = store
-        .contributions_for_verifications(&request.verification_ids)
-        .unwrap_or_default();
-    merge_contributions(&mut contributions, verification_contributions);
-
-    let verifications = store
-        .verification_bundles_by_ids(&request.verification_ids)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(verification, allocations)| VerificationBundleWire {
-            verification,
-            allocations,
-        })
-        .collect::<Vec<_>>();
 
     // Bound the heavy payload so the serialized response stays under the wire
     // budget. Claims and campaigns are derived from the retained set only, so
     // the bundle is internally consistent, and any dropped object is requested
     // again on the next sparse-inventory round.
-    let (contributions, used) = cap_serialized_items(contributions, MAX_LABOR_BUNDLE_BYTES);
-    let (verifications, _) =
-        cap_serialized_items(verifications, MAX_LABOR_BUNDLE_BYTES.saturating_sub(used));
+    let (mut contributions, mut used) = cap_serialized_items(requested, MAX_LABOR_BUNDLE_BYTES);
+
+    // Each check travels together with the review it belongs to. Filling the
+    // budget with reviews first left room for a single check per round, so a
+    // new or returning node could never catch up. The newest checks always go
+    // first. After them the start moves every round, so checks the other node
+    // keeps refusing cannot hold back the rest.
+    let mut verifications = Vec::new();
+    let mut verification_ids = request.verification_ids;
+    if verification_ids.len() > NEWEST_VERIFICATIONS_FIRST {
+        let rest = &mut verification_ids[NEWEST_VERIFICATIONS_FIRST..];
+        let round = (now_millis() / LABOR_NETWORK_SYNC_INTERVAL.as_millis() as u64) as usize;
+        let start = round.wrapping_mul(VERIFICATION_ROTATION_STEP) % rest.len();
+        rest.rotate_left(start);
+    }
+    for verification_id in verification_ids {
+        let id = std::slice::from_ref(&verification_id);
+        let reviews = store
+            .contributions_for_verifications(id)
+            .unwrap_or_default();
+        for (verification, allocations) in store.verification_bundles_by_ids(id).unwrap_or_default()
+        {
+            let wire = VerificationBundleWire {
+                verification,
+                allocations,
+            };
+            let size = serde_json::to_vec(&(&reviews, &wire))
+                .map(|bytes| bytes.len())
+                .unwrap_or(0);
+            if !verifications.is_empty() && used.saturating_add(size) > MAX_LABOR_BUNDLE_BYTES {
+                continue;
+            }
+            used = used.saturating_add(size);
+            merge_contributions(&mut contributions, reviews.clone());
+            verifications.push(wire);
+        }
+        if used >= MAX_LABOR_BUNDLE_BYTES {
+            break;
+        }
+    }
 
     let mut campaign_ids = request.campaign_ids;
     let mut claims = store
@@ -2805,6 +2834,7 @@ fn ingest_labor_object_bundle(
     };
     let mut duplicate_skipped = 0usize;
     let mut superseded_skipped = 0usize;
+    let mut refused_reviews = HashSet::new();
 
     for campaign in bundle.campaigns {
         match store.upsert_protocol_campaign(&campaign) {
@@ -2842,6 +2872,11 @@ fn ingest_labor_object_bundle(
             }
             Ok(LaborObjectPreflight::Superseded(_reason)) => {
                 superseded_skipped += 1;
+                // Only a validly signed review counts: a forged one could carry
+                // the id of a review that is still needed.
+                if verify_signed_contribution(&contribution).is_ok() {
+                    refused_reviews.insert(contribution.contribution_id.clone());
+                }
                 response.skipped += 1;
                 continue;
             }
@@ -2888,6 +2923,17 @@ fn ingest_labor_object_bundle(
             &verification_bundle.allocations,
         ) {
             Ok(_) => response.verifications += 1,
+            // The review of this check was refused for good a moment ago, so
+            // the check can never be stored: waiting or asking again is useless.
+            Err(reason)
+                if is_labor_dependency_error(&reason)
+                    && refused_reviews
+                        .contains(&verification_bundle.verification.target_contribution_id) =>
+            {
+                store.note_refused_verification(&verification_bundle.verification.verification_id);
+                superseded_skipped += 1;
+                response.skipped += 1;
+            }
             Err(reason) if is_labor_dependency_error(&reason) => {
                 queue_pending_labor_object(
                     store,
@@ -5182,5 +5228,192 @@ mod tests {
             network.relay.expect("relay target").address.to_string(),
             address
         );
+    }
+
+    /// `count` finished reviews by one worker, each with its check, in a store.
+    fn store_with_finished_reviews(count: usize) -> (AtpStore, Vec<String>) {
+        use crate::audit_labor::{
+            default_work_units, sha256_ref, signed_contribution_for_work_unit,
+            signed_work_unit_claim, CoverageItem, RuntimeDescriptor,
+        };
+        let store = AtpStore::in_memory_for_tests();
+        let (worker, checker) = (
+            identity::Keypair::generate_ed25519(),
+            identity::Keypair::generate_ed25519(),
+        );
+        let mut checks = Vec::new();
+        while checks.len() < count {
+            let campaign = ProtocolAuditCampaign::new(
+                "Example".to_string(),
+                crate::audit_profile::RepositoryTarget {
+                    full_name: format!("example/repo-{}", checks.len()),
+                    url: format!("https://github.com/example/repo-{}", checks.len()),
+                    commit_sha: "a".repeat(40),
+                },
+                "scope".to_string(),
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+                vec![],
+                None,
+                agent_id(&worker.public()),
+            )
+            .unwrap();
+            store.upsert_protocol_campaign(&campaign).unwrap();
+            for unit in default_work_units(&campaign) {
+                let artifact = ContributionArtifact {
+                    path: "notes.md".to_string(),
+                    media_type: "text/markdown".to_string(),
+                    sha256: sha256_ref(b"x"),
+                    size_bytes: 1,
+                };
+                let claim = signed_work_unit_claim(&worker, &campaign, &unit).unwrap();
+                store.record_work_unit_claim(&claim).unwrap();
+                let review = signed_contribution_for_work_unit(
+                    &worker,
+                    &campaign,
+                    &unit,
+                    RuntimeDescriptor::deterministic_fixture(),
+                    "x".repeat(6_000),
+                    vec![],
+                    vec![],
+                    vec![artifact.clone()],
+                    vec![CoverageItem {
+                        area: "a".to_string(),
+                        status: "completed".to_string(),
+                        evidence: vec!["b".to_string()],
+                    }],
+                    vec!["read".to_string()],
+                )
+                .unwrap();
+                store.record_network_contribution(&review).unwrap();
+                checks.push(finished_check(&store, &checker, &review, artifact));
+            }
+        }
+        (store, checks)
+    }
+
+    fn finished_check(
+        store: &AtpStore,
+        checker: &identity::Keypair,
+        review: &NodeContribution,
+        artifact: ContributionArtifact,
+    ) -> String {
+        let check = signed_autonomous_finality_verification(
+            checker,
+            review,
+            "accepted".to_string(),
+            "R".to_string(),
+            "r".to_string(),
+            vec![VerificationEvidence {
+                label: "l".to_string(),
+                reference: "r".to_string(),
+            }],
+            vec![artifact],
+        )
+        .unwrap();
+        store.record_verification(&check).unwrap();
+        check.verification_id
+    }
+
+    fn wish(verification_ids: Vec<String>) -> LaborObjectRequest {
+        LaborObjectRequest {
+            testnet_id: ATP_STORE_TESTNET_ID.to_string(),
+            app_version: labor_wire_app_version(),
+            capabilities: labor_wire_capabilities(),
+            verification_ids,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_new_node_learns_of_many_finished_reviews_in_one_round() {
+        let (old, checks) = store_with_finished_reviews(560);
+        let offered = old
+            .audit_labor_inventory("nobody", LABOR_INVENTORY_LIMIT)
+            .unwrap()
+            .verification_ids;
+        // Newest first, plus a page of older ones, never one twice.
+        assert_eq!(offered.len(), LABOR_INVENTORY_LIMIT);
+        assert_eq!(offered.iter().collect::<HashSet<_>>().len(), offered.len());
+        assert!(offered.iter().all(|id| checks.contains(id)));
+
+        let bundle = build_labor_object_bundle(&old, wish(offered));
+        let size = serde_json::to_vec(&bundle.contributions).unwrap().len()
+            + serde_json::to_vec(&bundle.verifications).unwrap().len();
+        assert!(size <= MAX_LABOR_BUNDLE_BYTES + 10_000, "{size}");
+        // Before v0.18.1 this was a single check.
+        assert!(
+            bundle.verifications.len() > 50,
+            "{}",
+            bundle.verifications.len()
+        );
+
+        let new = AtpStore::in_memory_for_tests();
+        let sent = bundle.verifications.len();
+        let taken = ingest_labor_object_bundle(&EventSink::headless(), &new, None, bundle);
+        assert_eq!((taken.verifications, taken.queued), (sent, 0));
+    }
+
+    #[test]
+    fn a_check_that_can_never_be_stored_is_not_asked_for_again() {
+        let (store, checks) = store_with_finished_reviews(1);
+        let bundle = build_labor_object_bundle(&store, wish(checks));
+        let review = bundle.contributions[0].clone();
+        let artifact = review.artifacts[0].clone();
+        // Another computer checked the same review.
+        let other = AtpStore::in_memory_for_tests();
+        ingest_labor_object_bundle(
+            &EventSink::headless(),
+            &other,
+            None,
+            LaborObjectBundle {
+                verifications: vec![],
+                ..bundle
+            },
+        );
+        let second = finished_check(
+            &other,
+            &identity::Keypair::generate_ed25519(),
+            &review,
+            artifact,
+        );
+        let missing = |store: &AtpStore| {
+            store
+                .missing_labor_object_ids(&[], &[], &[], std::slice::from_ref(&second))
+                .unwrap()
+                .verification_ids
+        };
+        assert_eq!(missing(&store).len(), 1);
+        let bundle = build_labor_object_bundle(&other, wish(vec![second.clone()]));
+        // The same check with a broken signature must not leave a mark.
+        let mut forged = bundle.clone();
+        forged.verifications[0].verification.reason.push('!');
+        ingest_labor_object_bundle(&EventSink::headless(), &store, None, forged);
+        assert_eq!(missing(&store).len(), 1);
+        ingest_labor_object_bundle(&EventSink::headless(), &store, None, bundle);
+        assert!(missing(&store).is_empty());
+    }
+
+    #[test]
+    fn mainnet_shares_nothing_with_the_previous_network() {
+        let old: PublishedNetworkConfig =
+            serde_json::from_str(include_str!("../../network/bootstrap.json")).unwrap();
+        let new: PublishedNetworkConfig =
+            serde_json::from_str(EMBEDDED_NETWORK_CONFIG_JSON).unwrap();
+        assert_eq!(
+            new.rendezvous_namespace.as_deref(),
+            Some(DEFAULT_RENDEZVOUS_NAMESPACE)
+        );
+        assert_ne!(new.rendezvous_namespace, old.rendezvous_namespace);
+        // Old apps read this file live. It must keep naming the old network.
+        assert_eq!(
+            old.rendezvous_namespace.as_deref(),
+            Some("cyphes.repository-audit.v0.15.1")
+        );
+        assert!(ATP_STORE_TESTNET_ID.starts_with("why-mainnet"));
+        assert_ne!(ATP_PROTOCOL, "/cyphes/atp/0.15.1");
     }
 }

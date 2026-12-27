@@ -147,6 +147,7 @@ pub struct TransactionContext {
 pub struct AtpStore {
     connection: Arc<Mutex<Connection>>,
     credit_summary_cache: Arc<Mutex<HashMap<String, CachedCreditSummary>>>,
+    refused_verifications: Arc<Mutex<HashSet<String>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -268,7 +269,7 @@ pub struct NetworkDashboardSummary {
     pub credit_summary: CreditSummary,
 }
 
-pub const ATP_STORE_TESTNET_ID: &str = "cyphes-final-testnet-v0.16.0";
+pub const ATP_STORE_TESTNET_ID: &str = "why-mainnet-v1";
 pub const MAX_PENDING_CONTRIBUTIONS_PER_WORKER: usize = 25;
 const CONTRIBUTION_STATUS_SUBMITTED: &str = "submitted";
 const CONTRIBUTION_STATUS_SUPERSEDED: &str = "superseded";
@@ -289,6 +290,10 @@ const STORE_META_APP_VERSION_KEY: &str = "app_version";
 const STORE_META_SCHEMA_KEY: &str = "schema";
 const STORE_SCHEMA_VERSION: &str = "audit-labor-v1";
 const CLAIM_CONTRIBUTION_CLOCK_SKEW_MS: i64 = 60_000;
+/// How long one page of older checks is offered: one labor sync round.
+const OLDER_CHECKS_PAGE_MS: u64 = 12_000;
+/// Bound on the in-memory note of refused checks.
+const MAX_REFUSED_VERIFICATIONS: usize = 100_000;
 const PENDING_LABOR_RETRY_BASE_MS: i64 = 1_000;
 /// Ceiling on retry backoff. Previously 256s, which an object reached after 8
 /// failures and then held forever. On the live network 1,995 verification
@@ -344,6 +349,7 @@ impl AtpStore {
         let store = Self {
             connection: Arc::new(Mutex::new(connection)),
             credit_summary_cache: Arc::new(Mutex::new(HashMap::new())),
+            refused_verifications: Arc::new(Mutex::new(HashSet::new())),
         };
         store.initialize().expect("initialize in-memory store");
         store
@@ -374,6 +380,7 @@ impl AtpStore {
         let store = Self {
             connection: Arc::new(Mutex::new(connection)),
             credit_summary_cache: Arc::new(Mutex::new(HashMap::new())),
+            refused_verifications: Arc::new(Mutex::new(HashSet::new())),
         };
         store.initialize()?;
         store.prune_labor_telemetry()?;
@@ -999,6 +1006,23 @@ impl AtpStore {
         let transaction = connection
             .transaction()
             .map_err(|error| error.to_string())?;
+        let known = transaction
+            .query_row(
+                "SELECT claim_json FROM audit_work_unit_claims WHERE claim_id = ?1",
+                params![claim.claim_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if known.as_deref()
+            == Some(
+                serde_json::to_string(claim)
+                    .map_err(|error| error.to_string())?
+                    .as_str(),
+            )
+        {
+            return Ok(claim.clone());
+        }
         expire_stale_claims_in_transaction(&transaction, claim_expiry_cutoff(now), now)?;
         let campaign = campaign_in_transaction(&transaction, &claim.campaign_id)?;
         if campaign.requester_agent_id != claim.requester_agent_id {
@@ -1491,11 +1515,27 @@ impl AtpStore {
             .optional()
             .map_err(|error| error.to_string())?;
         if existing_verification_for_target.is_some() {
+            // Never stored, so without this note it would be asked for again on
+            // every sync round, forever.
+            // Only a validly signed check counts: an unsigned one could carry
+            // the id of a check that is still needed.
+            if verify_signed_verification(verification).is_ok() {
+                self.note_refused_verification(&verification.verification_id);
+            }
             return Ok(LaborObjectPreflight::Superseded(
                 "contribution already has a verification bundle",
             ));
         }
         Ok(LaborObjectPreflight::New)
+    }
+
+    /// Remember a check this node can never store, so it is not asked for again.
+    pub fn note_refused_verification(&self, verification_id: &str) {
+        if let Ok(mut refused) = self.refused_verifications.lock() {
+            if refused.len() < MAX_REFUSED_VERIFICATIONS {
+                refused.insert(verification_id.to_string());
+            }
+        }
     }
 
     pub fn get_contribution(&self, contribution_id: &str) -> Result<NodeContribution, String> {
@@ -2318,14 +2358,39 @@ impl AtpStore {
             .prepare(
                 "SELECT verification_id FROM audit_verifications
                  ORDER BY created_at DESC, verification_id DESC
-                 LIMIT ?1",
+                 LIMIT ?1 OFFSET ?2",
             )
             .map_err(|error| error.to_string())?;
-        let verification_ids = verification_statement
-            .query_map(params![limit as i64], |row| row.get::<_, String>(0))
-            .map_err(|error| error.to_string())?
-            .map(|row| row.map_err(|error| error.to_string()))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut verification_page = |count: usize, offset: usize| {
+            verification_statement
+                .query_map(params![count as i64, offset as i64], |row| {
+                    row.get::<_, String>(0)
+                })
+                .map_err(|error| error.to_string())?
+                .map(|row| row.map_err(|error| error.to_string()))
+                .collect::<Result<Vec<_>, String>>()
+        };
+        // The newest checks alone never tell a new or returning node about older
+        // finished work, so it would do that work again for nothing. Each sync
+        // round also offers one page of older checks, and the pages take turns.
+        let older_page = limit / 8;
+        let newest = limit - older_page;
+        let mut verification_ids = verification_page(newest, 0)?;
+        let total: i64 = connection
+            .query_row("SELECT COUNT(*) FROM audit_verifications", [], |row| {
+                row.get(0)
+            })
+            .map_err(|error| error.to_string())?;
+        let older = (total as usize).saturating_sub(newest);
+        if older > 0 && older_page > 0 {
+            let pages = older.div_ceil(older_page);
+            // One extra step per full turn: even a node that always skips the
+            // same rounds is offered every page in the end.
+            let round = (now_millis() / OLDER_CHECKS_PAGE_MS) as usize;
+            let page = (round + round / pages) % pages;
+            verification_ids.extend(verification_page(older_page, newest + page * older_page)?);
+        }
+        drop(verification_page);
         drop(verification_statement);
 
         let mut needs_statement = connection
@@ -2391,12 +2456,18 @@ impl AtpStore {
                 "contribution_id",
                 contribution_ids,
             )?,
-            verification_ids: missing_ids_in_connection(
-                &connection,
-                "audit_verifications",
-                "verification_id",
-                verification_ids,
-            )?,
+            verification_ids: {
+                let mut missing = missing_ids_in_connection(
+                    &connection,
+                    "audit_verifications",
+                    "verification_id",
+                    verification_ids,
+                )?;
+                if let Ok(refused) = self.refused_verifications.lock() {
+                    missing.retain(|id| !refused.contains(id));
+                }
+                missing
+            },
             needs_verifier_contribution_ids: Vec::new(),
         })
     }
@@ -5518,6 +5589,7 @@ mod tests {
         let store = AtpStore {
             connection: Arc::new(Mutex::new(connection)),
             credit_summary_cache: Arc::new(Mutex::new(HashMap::new())),
+            refused_verifications: Arc::new(Mutex::new(HashSet::new())),
         };
         store.initialize().unwrap();
         store

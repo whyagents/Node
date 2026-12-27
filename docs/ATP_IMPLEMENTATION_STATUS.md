@@ -19,10 +19,9 @@ exports a professional markdown report bundle. This is online peer coordination
 and local receipt accounting, not durable global indexing, token settlement, or
 autonomous OpenClaw/Hermes execution yet.
 
-v0.17.0 runs mainnet as a non-mandatory settlement-liveness upgrade over the
-`cyphes-final-testnet-v0.16.0` SQLite store marker, preserving that marker as
-the genesis ledger identifier and carrying forward the
-stable Autonomous Guardian Loop:
+v0.18.1 starts WHY Mainnet with a fresh `why-mainnet-v1` SQLite store marker and
+a [record keeper](../keeper/README.md) for the official count. It carries forward
+the stable Autonomous Guardian Loop:
 verifier duty runs by default, while Auto Worker and Quest Seeder stay off until
 the operator presses Start worker, then persist until Stop worker is pressed. Guardian Index v2
 provides 280 structured public coverage targets; CYPHES watches target commits,

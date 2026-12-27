@@ -9,10 +9,14 @@ CYPHES nodes can connect in three real ways:
 3. direct or relayed multiaddress dialing as a fallback, without a screen for it
    in the desktop app.
 
-There is no central work-order database. Each participant verifies signed ATP
-messages and commits its own SQLite event chain.
+Each participant verifies signed ATP messages and commits its own SQLite event
+chain. One [record keeper](../keeper/README.md) run by WHY also receives finished
+work and keeps the official count of credits.
 
-The default network manifest is fetched from `network/bootstrap.json`. It
+WHY Mainnet began with v0.18.1. Older versions use the previous network and
+cannot connect to it.
+
+The default network manifest is fetched from `network/why-mainnet.json`. It
 currently points to the externally verified CYPHES-operated IPv4 developer
 endpoint. A node with ordinary internet access can use it without manually
 entering another node's address.
@@ -47,7 +51,7 @@ Each node creates:
 
 ```text
 ~/.cyphes/identity.key
-~/.cyphes/cyphes-final-testnet-v0.16.0.sqlite3
+~/.cyphes/why-mainnet-v1.sqlite3
 ~/.cyphes/receipts/
 ```
 
@@ -186,7 +190,7 @@ Use separate data directories. One identity must not run as both parties.
 
 **Nodes connect but do not exchange a work order**
 
-- Confirm both support `/cyphes/atp/0.15.1`.
+- Confirm both support `/why/atp/1` (v0.18.1 or newer).
 - Keep both online; offline mailbox delivery is not implemented.
 - Confirm the target multiaddress ends with the counterparty node peer ID.
 - Check the client notice for signature, `prev`, expiry, or lease rejection.
