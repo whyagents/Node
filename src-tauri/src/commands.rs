@@ -30,6 +30,8 @@ use crate::{
         AuditJobPayload, LegacyAuditJob, NetworkDashboardSummary, RepositorySummary,
         MAX_PENDING_CONTRIBUTIONS_PER_WORKER,
     },
+    wallet::{self, WalletView},
+    wallet_link::checked_address,
     worker::{create_repository_leases, execute_pipeline_audit_result, execute_repository_audit},
 };
 
@@ -411,6 +413,33 @@ pub async fn list_protocol_campaigns(
 pub async fn get_official_count(state: State<'_, P2pState>) -> Result<OfficialCount, String> {
     let (keypair, _) = node_runtime(&state)?;
     official_count::fetch(&agent_id(&keypair.public())).await
+}
+
+/// The wallet address of this computer; nothing while token payouts are off.
+#[tauri::command]
+pub async fn get_wallet(state: State<'_, P2pState>) -> Result<Option<WalletView>, String> {
+    if !wallet::OPEN {
+        return Ok(None);
+    }
+    let (keypair, _) = node_runtime(&state)?;
+    wallet::view(&agent_id(&keypair.public()))
+}
+
+/// The address as it is written with its checksum, or what is wrong with it.
+#[tauri::command]
+pub fn check_wallet_address(address: String) -> Result<String, String> {
+    checked_address(&address)
+}
+
+/// Checks the address, signs it with this computer's key and keeps it. It goes to
+/// the record keeper with the next message.
+#[tauri::command]
+pub async fn name_wallet(
+    state: State<'_, P2pState>,
+    address: String,
+) -> Result<WalletView, String> {
+    let (keypair, _) = node_runtime(&state)?;
+    wallet::name(&keypair, &address)
 }
 
 #[tauri::command]

@@ -203,8 +203,9 @@ pub fn signed_count(book: &Book, key: &Keypair) -> Result<Value, String> {
     Ok(count)
 }
 
-/// `/` is the signed count, `/payments?after=N` every payment behind it, and
-/// `/evidence?result=ID` the signed originals of one result. All read-only.
+/// `/` is the signed count, `/payments?after=N` every payment behind it,
+/// `/evidence?result=ID` the signed originals of one result, and
+/// `/wallets?after=N` the addresses computers gave. All read-only.
 fn page(book: &Book, key: &Keypair, path: &str) -> Result<Option<Value>, String> {
     if path == "/" {
         signed_count(book, key).map(Some)
@@ -213,6 +214,11 @@ fn page(book: &Book, key: &Keypair, path: &str) -> Result<Option<Value>, String>
     } else if let Some(after) = path.strip_prefix("/payments?after=") {
         match after.parse() {
             Ok(after) => book.payments(after, PAYMENTS_PER_PAGE).map(Some),
+            Err(_) => Ok(None),
+        }
+    } else if let Some(after) = path.strip_prefix("/wallets?after=") {
+        match after.parse() {
+            Ok(after) => book.wallets(after, PAYMENTS_PER_PAGE).map(Some),
             Err(_) => Ok(None),
         }
     } else if let Some(id) = path.strip_prefix("/evidence?result=") {

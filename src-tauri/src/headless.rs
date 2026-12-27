@@ -28,6 +28,7 @@ use crate::{
     p2p::{load_or_create_identity, spawn_swarm},
     state::P2pState,
     store::AtpStore,
+    wallet,
 };
 
 /// Interval between autonomous ticks. Matches the cockpit's
@@ -155,6 +156,12 @@ pub fn run() -> Result<(), String> {
 
         let keypair = load_or_create_identity()?;
         let local_agent_id = agent_id(&keypair.public());
+        // A computer without a screen names its wallet address with a setting.
+        if let Some(address) = env_string("WHY_WALLET_ADDRESS") {
+            if let Err(error) = wallet::name(&keypair, &address) {
+                tracing::warn!("WHY_WALLET_ADDRESS: {error}");
+            }
+        }
         let (tx, rx) = mpsc::unbounded_channel();
         let (peer_id, listen_addrs) = spawn_swarm(
             events.clone(),

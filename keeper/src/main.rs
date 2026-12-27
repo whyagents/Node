@@ -23,7 +23,7 @@ async fn main() -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let book = Book::open(&folder.join("official.sqlite3"), network::now_ms())?;
     if !book.seals_hold()? {
-        return Err("a payment in the book was altered; not starting".to_string());
+        return Err("a payment or an address in the book was altered; not starting".to_string());
     }
     if std::env::args().nth(1).as_deref() == Some("count") {
         println!("{:#}", book.count(network::now_ms())?);

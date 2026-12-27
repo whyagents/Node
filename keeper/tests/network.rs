@@ -57,7 +57,11 @@ async fn a_computer_offers_work_over_the_wire_and_the_count_is_published() {
     let w = work(&a, &project(&a), 0, Answer::default());
     let v = check(&c, &w.0, "accepted");
     let mut answers = vec![];
-    for message in [inventory(&[], &[&v]), bundle(&[&w], &[&v])] {
+    for message in [
+        inventory(&[], &[&v]),
+        bundle(&[&w], &[&v]),
+        naming(link(&a, WALLET)),
+    ] {
         home.behaviour_mut().send_request(&keeper_id, message);
         let answer = tokio::time::timeout(Duration::from_secs(10), async {
             loop {
@@ -113,7 +117,15 @@ async fn a_computer_offers_work_over_the_wire_and_the_count_is_published() {
     let (_, payments) = read("/payments?after=0").await;
     assert_eq!(payments[0]["seal"], count["lastSeal"]);
     assert_eq!(read("/payments?after=1").await.1, serde_json::json!([]));
-    for path in ["/payments?after=x", "/evidence?result=none", "/other"] {
+    assert_eq!(answers[2]["payload"]["walletOnRecord"], WALLET);
+    let (_, wallets) = read("/wallets?after=0").await;
+    assert_eq!(wallets[0]["address"], WALLET);
+    for path in [
+        "/payments?after=x",
+        "/wallets?after=x",
+        "/evidence?result=none",
+        "/other",
+    ] {
         assert!(!read(path).await.0, "{path}");
     }
 
@@ -133,6 +145,26 @@ async fn a_computer_offers_work_over_the_wire_and_the_count_is_published() {
                     .unwrap()
             })
         };
+        // It reads the wallet table too: same seals, same signatures.
+        let script = format!(
+            "import {{ get, readWallets }} from {:?}; const url = 'http://{web_address}/'; console.log((await readWallets(url, await get(url, '/'))).rows[0].address)",
+            concat!("file://", env!("CARGO_MANIFEST_DIR"), "/record.mjs")
+        );
+        let node_bin = node.clone();
+        let read = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(node_bin)
+                .args(["--input-type=module", "-e", &script])
+                .output()
+                .unwrap()
+        });
+        let read = read.await.unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&read.stdout).trim(),
+            WALLET,
+            "{}",
+            String::from_utf8_lossy(&read.stderr)
+        );
+
         let id = why_keeper::atp::agent_id(&key(9).public());
         let good = run(id.clone()).await.unwrap();
         assert!(

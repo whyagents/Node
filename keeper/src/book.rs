@@ -15,6 +15,7 @@ use crate::{
         WORK_UNIT_CLAIM_TTL_MS,
     },
     rules,
+    wallet_link::WalletLink,
 };
 
 /// How far another computer's clock may run ahead of ours.
@@ -108,10 +109,23 @@ impl Book {
                  paid_ms INTEGER NOT NULL,
                  previous TEXT NOT NULL,
                  seal TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS payments_worker ON payments(worker);
              CREATE TRIGGER IF NOT EXISTS payments_fixed BEFORE UPDATE ON payments
                  BEGIN SELECT RAISE(ABORT, 'official payments cannot be changed'); END;
              CREATE TRIGGER IF NOT EXISTS payments_kept BEFORE DELETE ON payments
-                 BEGIN SELECT RAISE(ABORT, 'official payments cannot be removed'); END;",
+                 BEGIN SELECT RAISE(ABORT, 'official payments cannot be removed'); END;
+             CREATE TABLE IF NOT EXISTS wallets (
+                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                 computer TEXT NOT NULL UNIQUE,
+                 address TEXT NOT NULL,
+                 received_ms INTEGER NOT NULL,
+                 json TEXT NOT NULL,
+                 previous TEXT NOT NULL,
+                 seal TEXT NOT NULL);
+             CREATE TRIGGER IF NOT EXISTS wallets_fixed BEFORE UPDATE ON wallets
+                 BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be changed'); END;
+             CREATE TRIGGER IF NOT EXISTS wallets_kept BEFORE DELETE ON wallets
+                 BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be removed'); END;",
         )
         .map_err(text)?;
         db.execute(
@@ -403,7 +417,7 @@ impl Book {
             .unwrap_or_else(|| "start".to_string()))
     }
 
-    /// Recompute every seal: true when no payment was altered or dropped.
+    /// Recompute every seal: true when no payment and no address was altered.
     pub fn seals_hold(&self) -> Result<bool, String> {
         let mut rows = self
             .db
@@ -431,7 +445,122 @@ impl Book {
             }
             last = expected;
         }
-        Ok(true)
+        self.wallet_seals_hold()
+    }
+
+    fn wallet_seals_hold(&self) -> Result<bool, String> {
+        let (mut last, mut after) = ("start".to_string(), 0);
+        loop {
+            // A page at a time: the machine is small.
+            let page = self.wallets(after, 1_000)?;
+            let rows = page.as_array().map(Vec::as_slice).unwrap_or_default();
+            let Some(end) = rows.last() else {
+                return Ok(true);
+            };
+            after = end["seq"].as_i64().unwrap_or(i64::MAX);
+            for row in rows {
+                let Ok(link) = serde_json::from_value::<WalletLink>(row["record"].clone()) else {
+                    return Ok(false);
+                };
+                let expected = wallet_seal(&last, &link, row["receivedMs"].as_i64().unwrap_or(0));
+                if row["computer"] != link.computer.as_str()
+                    || row["address"] != link.address.as_str()
+                    || row["previous"] != last.as_str()
+                    || row["seal"] != expected.as_str()
+                {
+                    return Ok(false);
+                }
+                last = expected;
+            }
+        }
+    }
+
+    /// Note the address a computer's earnings go to. The first one stays: whoever
+    /// copies a computer's key later cannot turn its earnings away. Only a
+    /// computer that was paid for work can have one, so the table cannot be
+    /// filled with made-up computers. Returns the address on record, or why not.
+    pub fn take_wallet(
+        &mut self,
+        record: Value,
+        now_ms: i64,
+    ) -> Result<Result<String, &'static str>, String> {
+        let Ok(link) = serde_json::from_value::<WalletLink>(record) else {
+            return Ok(Err("not a wallet record"));
+        };
+        // The app names it with every message, so the usual case comes first.
+        let known = self
+            .db
+            .query_row(
+                "SELECT address FROM wallets WHERE computer = ?1",
+                params![link.computer],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(text)?;
+        if let Some(address) = known {
+            return Ok(Ok(address));
+        }
+        if !self.has(
+            "SELECT 1 FROM payments WHERE worker = ?1 LIMIT 1",
+            &link.computer,
+        )? {
+            return Ok(Err("no official payment yet"));
+        }
+        if link.verify().is_err() {
+            return Ok(Err("not a valid wallet record"));
+        }
+        let previous = self.last_wallet_seal()?;
+        self.db
+            .execute(
+                "INSERT INTO wallets (computer, address, received_ms, json, previous, seal)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    link.computer,
+                    link.address,
+                    now_ms,
+                    serde_json::to_string(&link).map_err(text)?,
+                    previous,
+                    wallet_seal(&previous, &link, now_ms),
+                ],
+            )
+            .map_err(text)?;
+        Ok(Ok(link.address))
+    }
+
+    fn last_wallet_seal(&self) -> Result<String, String> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT seal FROM wallets ORDER BY seq DESC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)?
+            .unwrap_or_else(|| "start".to_string()))
+    }
+
+    /// The addresses in the order they came, each with the record its computer signed.
+    pub fn wallets(&self, after: i64, limit: i64) -> Result<Value, String> {
+        let rows = self
+            .db
+            .prepare(
+                "SELECT seq, computer, address, received_ms, json, previous, seal
+                 FROM wallets WHERE seq > ?1 ORDER BY seq LIMIT ?2",
+            )
+            .map_err(text)?
+            .query_map(params![after, limit], |row| {
+                Ok(json!({
+                    "seq": row.get::<_, i64>(0)?, "computer": row.get::<_, String>(1)?,
+                    "address": row.get::<_, String>(2)?, "receivedMs": row.get::<_, i64>(3)?,
+                    "record": serde_json::from_str::<Value>(&row.get::<_, String>(4)?).unwrap_or_default(),
+                    "previous": row.get::<_, String>(5)?, "seal": row.get::<_, String>(6)?,
+                }))
+            })
+            .map_err(text)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(text)?;
+        Ok(rows.into())
     }
 
     /// Payments in the order they were made, so that anyone can recompute the
@@ -553,6 +682,8 @@ impl Book {
             "unpaid": unpaid,
             "computers": computers,
             "lastSeal": self.last_seal()?,
+            "walletsNamed": number("SELECT count(*) FROM wallets")?,
+            "lastWalletSeal": self.last_wallet_seal()?,
         }))
     }
 }
@@ -582,6 +713,20 @@ fn claim_covers(claim: &AuditWorkUnitClaim, result: &NodeContribution, created_m
         .unwrap_or(limit)
         .min(limit);
     created_ms + CLAIM_SKEW_MS >= taken_ms && created_ms <= ends
+}
+
+fn wallet_seal(previous: &str, link: &WalletLink, received_ms: i64) -> String {
+    sha256_ref(
+        json!([
+            previous,
+            link.computer,
+            link.address,
+            received_ms,
+            link.signature
+        ])
+        .to_string()
+        .as_bytes(),
+    )
 }
 
 fn seal(

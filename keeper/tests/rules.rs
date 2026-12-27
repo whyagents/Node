@@ -408,3 +408,127 @@ fn the_book_survives_a_restart_and_notices_alteration() {
     drop(raw);
     assert!(!Book::open(&path, 0).unwrap().seals_hold().unwrap());
 }
+
+fn say(book: &mut Book, wallet: impl serde::Serialize) -> serde_json::Value {
+    let answer = wire::answer(book, naming(wallet), now_ms())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        answer["payload"]["accepted"], true,
+        "the rest always goes on"
+    );
+    answer["payload"].clone()
+}
+
+#[test]
+fn a_paid_computer_names_its_wallet_once() {
+    let (mut book, a, c) = (fresh(), key(1), key(3));
+    let w = work(&a, &project(&a), 0, Answer::default());
+    take(&mut book, &w);
+    assert_eq!(
+        say(&mut book, link(&a, WALLET))["walletRefused"],
+        "no official payment yet"
+    );
+    book.take_check(&check(&c, &w.0, "accepted"), now_ms())
+        .unwrap();
+    assert_eq!(say(&mut book, link(&a, WALLET))["walletOnRecord"], WALLET);
+    // Again, and with another address: the first one stays.
+    assert_eq!(say(&mut book, link(&a, WALLET))["walletOnRecord"], WALLET);
+    assert_eq!(
+        say(&mut book, link(&a, OTHER_WALLET))["walletOnRecord"],
+        WALLET
+    );
+    // Checking alone does not earn one.
+    assert_eq!(
+        say(&mut book, link(&c, WALLET))["walletRefused"],
+        "no official payment yet"
+    );
+
+    let rows = book.wallets(0, 10).unwrap();
+    let count = book.count(now_ms()).unwrap();
+    assert_eq!(count["walletsNamed"], 1);
+    assert_eq!(count["lastWalletSeal"], rows[0]["seal"]);
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["computer"], agent_id(&a.public()));
+    assert_eq!(rows[0]["record"], serde_json::json!(link(&a, WALLET)));
+    assert_eq!(book.wallets(1, 10).unwrap(), serde_json::json!([]));
+    // It is no part of the count, which the released app reads.
+    assert!(!book.count(now_ms()).unwrap().to_string().contains(WALLET));
+}
+
+#[test]
+fn nobody_names_a_wallet_for_another_computer() {
+    let (mut book, a, b, c) = (fresh(), key(1), key(2), key(3));
+    let w = work(&a, &project(&a), 0, Answer::default());
+    take(&mut book, &w);
+    book.take_check(&check(&c, &w.0, "accepted"), now_ms())
+        .unwrap();
+    let mut forged = link(&b, WALLET);
+    forged.computer = agent_id(&a.public());
+    assert_eq!(
+        say(&mut book, forged)["walletRefused"],
+        "not a valid wallet record"
+    );
+    for junk in [
+        serde_json::json!(5),
+        serde_json::json!({"address": WALLET}),
+        serde_json::json!([[]]),
+    ] {
+        assert_eq!(say(&mut book, junk)["walletRefused"], "not a wallet record");
+    }
+    let quiet = say(&mut book, serde_json::Value::Null);
+    assert!(quiet.get("walletRefused").is_none() && quiet.get("walletOnRecord").is_none());
+    assert_eq!(book.wallets(0, 10).unwrap(), serde_json::json!([]));
+}
+
+/// It is read while everybody else waits.
+#[test]
+fn an_endless_name_costs_no_time() {
+    let (mut book, a, b) = (fresh(), key(1), key(2));
+    let w = work(&a, &project(&a), 0, Answer::default());
+    take(&mut book, &w);
+    book.take_check(&check(&b, &w.0, "accepted"), now_ms())
+        .unwrap();
+    let mut endless = link(&a, WALLET);
+    endless.computer = format!("urn:libp2p:{}", "2".repeat(1_000_000));
+    let began = std::time::Instant::now();
+    assert!(endless.verify().is_err());
+    say(&mut book, endless);
+    assert!(began.elapsed().as_secs() < 2);
+}
+
+#[test]
+fn an_address_cannot_be_changed_in_the_book() {
+    let file = std::env::temp_dir().join(format!("keeper-wallets-{}.sqlite3", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let (a, b, c) = (key(1), key(2), key(3));
+    let mut book = Book::open(&file, now_ms() - 60_000).unwrap();
+    for (who, unit) in [(&a, 0), (&b, 1)] {
+        let w = work(who, &project(&a), unit, Answer::default());
+        take(&mut book, &w);
+        book.take_check(&check(&c, &w.0, "accepted"), now_ms())
+            .unwrap();
+        say(&mut book, link(who, WALLET));
+    }
+    assert!(book.seals_hold().unwrap());
+    let db = rusqlite::Connection::open(&file).unwrap();
+    for sql in ["UPDATE wallets SET address = 'x'", "DELETE FROM wallets"] {
+        assert!(db.execute(sql, []).is_err());
+    }
+    // Even with the guards taken out it shows.
+    db.execute_batch("DROP TRIGGER wallets_fixed; DROP TRIGGER wallets_kept;")
+        .unwrap();
+    for (change, back) in [
+        (format!("UPDATE wallets SET address = '{OTHER_WALLET}' WHERE seq = 1"), format!("UPDATE wallets SET address = '{WALLET}'")),
+        ("UPDATE wallets SET received_ms = received_ms - 1 WHERE seq = 2".into(), "UPDATE wallets SET received_ms = received_ms + 1 WHERE seq = 2".into()),
+        ("UPDATE wallets SET json = replace(json, 'signature\":\"', 'signature\":\"A') WHERE seq = 1".into(), "UPDATE wallets SET json = replace(json, 'signature\":\"A', 'signature\":\"') WHERE seq = 1".into()),
+        ("DELETE FROM wallets WHERE seq = 1".into(), String::new()),
+    ] {
+        db.execute_batch(&change).unwrap();
+        assert!(!book.seals_hold().unwrap(), "{change}");
+        db.execute_batch(&back).unwrap();
+        assert!(back.is_empty() || book.seals_hold().unwrap(), "{back}");
+    }
+    drop(book);
+    let _ = std::fs::remove_file(&file);
+}

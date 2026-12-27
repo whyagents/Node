@@ -7,12 +7,12 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{sync::Mutex, time::Duration};
 
-use crate::atp::{agent_id, public_key_from_raw_ed25519, verify_canonical};
+use crate::atp::{public_key_of, verify_canonical};
 
 const COUNT_URL: &str = "https://cyphes-atp-network.fly.dev/";
 /// The record keeper's key, as its network identity. Changing the keeper means
 /// changing this line in a release.
-const KEEPER: &str = "urn:libp2p:12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS";
+pub const KEEPER: &str = "urn:libp2p:12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS";
 const NETWORK: &str = crate::store::ATP_STORE_TESTNET_ID;
 /// An older statement may be genuine and still no longer true.
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
@@ -65,7 +65,7 @@ fn read(
         .and_then(|fields| fields.remove("signature"))
         .and_then(|signature| signature.as_str().map(str::to_string))
         .ok_or("the official count is not signed")?;
-    verify_canonical(&keeper_key(keeper)?, &statement, &signature)
+    verify_canonical(&public_key_of(keeper)?, &statement, &signature)
         .map_err(|_| "the official count is not signed by the WHY record keeper")?;
     if statement["network"] != NETWORK {
         return Err("the official count is for another network".to_string());
@@ -93,26 +93,10 @@ fn read(
     Ok((OfficialCount { credits, as_of }, paid))
 }
 
-/// A network identity of this kind holds the public key itself.
-fn keeper_key(agent: &str) -> Result<libp2p::identity::PublicKey, String> {
-    let peer = agent
-        .strip_prefix("urn:libp2p:")
-        .and_then(|id| id.parse::<libp2p::PeerId>().ok())
-        .ok_or("the record keeper's identity is not valid")?;
-    let bytes = peer.to_bytes();
-    let raw = bytes
-        .get(bytes.len().saturating_sub(32)..)
-        .unwrap_or_default();
-    let key = public_key_from_raw_ed25519(raw)?;
-    if agent_id(&key) != agent {
-        return Err("the record keeper's identity is not valid".to_string());
-    }
-    Ok(key)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atp::agent_id;
     use crate::atp::sign_canonical;
     use libp2p::identity::Keypair;
     use serde_json::json;
@@ -134,7 +118,7 @@ mod tests {
 
     #[test]
     fn the_built_in_keeper_identity_is_a_key() {
-        assert_eq!(agent_id(&keeper_key(KEEPER).unwrap()), KEEPER);
+        assert_eq!(agent_id(&public_key_of(KEEPER).unwrap()), KEEPER);
     }
 
     #[test]

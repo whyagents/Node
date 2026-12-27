@@ -2,7 +2,9 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use libp2p::identity::Keypair;
 use serde_json::{json, Value};
-use why_keeper::{atp::sign_canonical, audit_labor::*, audit_profile::RepositoryTarget};
+use why_keeper::{
+    atp::sign_canonical, audit_labor::*, audit_profile::RepositoryTarget, wallet_link::WalletLink,
+};
 
 pub fn key(n: u8) -> Keypair {
     Keypair::ed25519_from_bytes([n; 32]).unwrap()
@@ -27,6 +29,19 @@ pub fn project(owner: &Keypair) -> ProtocolAuditCampaign {
         why_keeper::atp::agent_id(&owner.public()),
     )
     .unwrap()
+}
+
+pub const WALLET: &str = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+pub const OTHER_WALLET: &str = "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359";
+
+/// An inventory that also names an address, as the app sends it.
+pub fn naming(wallet: impl serde::Serialize) -> Value {
+    let mut message = inventory(&[], &[]);
+    message["payload"]["wallet"] = json!(wallet);
+    message
+}
+pub fn link(key: &Keypair, address: &str) -> WalletLink {
+    WalletLink::sign(key, address).unwrap()
 }
 
 pub struct Answer {

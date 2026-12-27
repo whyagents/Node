@@ -27,6 +27,8 @@ struct Inventory {
     contributions: Vec<String>,
     verifications: Vec<String>,
     needs_verifier: Vec<String>,
+    /// Raw, so that an odd one does not cost the whole message.
+    wallet: Value,
 }
 impl Default for Inventory {
     fn default() -> Self {
@@ -36,6 +38,7 @@ impl Default for Inventory {
             contributions: vec![],
             verifications: vec![],
             needs_verifier: vec![],
+            wallet: Value::Null,
         }
     }
 }
@@ -107,7 +110,14 @@ pub fn answer(book: &mut Book, message: Value, now_ms: i64) -> Result<Option<Val
                 None
             };
             let (mut results, mut checks) = (vec![], vec![]);
+            let mut wallet = json!({});
             if refused.is_none() {
+                if !list.wallet.is_null() {
+                    wallet = match book.take_wallet(list.wallet, now_ms)? {
+                        Ok(address) => json!({ "walletOnRecord": address }),
+                        Err(reason) => json!({ "walletRefused": reason }),
+                    };
+                }
                 let mut offered = list.contributions;
                 offered.extend(list.needs_verifier);
                 results = book.wanted_results(&offered, ASK_PER_ROUND)?;
@@ -116,7 +126,7 @@ pub fn answer(book: &mut Book, message: Value, now_ms: i64) -> Result<Option<Val
             reply(
                 "labor_inventory",
                 with(
-                    head(refused),
+                    with(head(refused), wallet),
                     json!({
                         "missingCampaigns": [], "missingClaims": [],
                         "missingContributions": results, "missingVerifications": checks,

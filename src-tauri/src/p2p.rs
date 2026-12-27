@@ -25,11 +25,14 @@ use crate::{
         ProtocolAuditCampaign, VerificationEvidence, VerificationResult, WORK_UNIT_CLAIM_TTL_MS,
     },
     bundle::export_receipt_bundle,
+    official_count,
     state::{P2pState, PeerInfo},
     store::{
         now_millis, rejection_ack, AtpStore, AuditEventBody, LaborObjectPreflight,
         SettlementRescueManifestItem, SettlementRescueReceiptStatus, ATP_STORE_TESTNET_ID,
     },
+    wallet,
+    wallet_link::WalletLink,
     worker::SignedExecutionResult,
 };
 
@@ -243,6 +246,9 @@ struct LaborInventory {
     contributions: Vec<String>,
     verifications: Vec<String>,
     needs_verifier: Vec<String>,
+    /// Only ever sent to the record keeper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wallet: Option<WalletLink>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -259,6 +265,11 @@ struct LaborInventoryResponse {
     missing_contributions: Vec<String>,
     missing_verifications: Vec<String>,
     reason: Option<String>,
+    /// What the record keeper says about this computer's wallet address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wallet_on_record: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wallet_refused: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1436,6 +1447,13 @@ fn handle_swarm_event(
                     }
                     WireResponse::LaborInventory(response) => {
                         remember_peer_capabilities(state, peer, &response.capabilities);
+                        if is_record_keeper(&peer) {
+                            wallet::answered(
+                                local_agent_id,
+                                response.wallet_on_record,
+                                response.wallet_refused,
+                            );
+                        }
                         if response.accepted {
                             let inventory_peer = pending
                                 .as_ref()
@@ -2578,6 +2596,7 @@ fn handle_labor_inventory_request(
         missing_contributions,
         missing_verifications,
         reason: None,
+        ..Default::default()
     }
 }
 
@@ -2592,7 +2611,13 @@ fn wire_labor_inventory(store: &AtpStore, local_agent_id: &str) -> Result<LaborI
         contributions: inventory.contribution_ids,
         verifications: inventory.verification_ids,
         needs_verifier: inventory.needs_verifier_contribution_ids,
+        wallet: None,
     })
+}
+
+/// The connection proves the other side's identity, and the keeper's is built in.
+fn is_record_keeper(peer_id: &PeerId) -> bool {
+    official_count::KEEPER.strip_prefix("urn:libp2p:") == Some(peer_id.to_string().as_str())
 }
 
 fn missing_from_remote(local_ids: &[String], remote_ids: &[String]) -> Vec<String> {
@@ -2622,9 +2647,12 @@ fn send_labor_inventory_to_peer(
     {
         return;
     }
-    let Ok(inventory) = wire_labor_inventory(store, local_agent_id) else {
+    let Ok(mut inventory) = wire_labor_inventory(store, local_agent_id) else {
         return;
     };
+    if is_record_keeper(peer_id) {
+        inventory.wallet = wallet::to_send(local_agent_id);
+    }
     send_wire_request_to_peer(
         swarm,
         state,
@@ -5178,6 +5206,32 @@ mod tests {
     }
 
     #[test]
+    fn a_wallet_address_goes_to_the_record_keeper_only_and_changes_nothing_else() {
+        let keeper = official_count::KEEPER.strip_prefix("urn:libp2p:").unwrap();
+        assert!(is_record_keeper(&keeper.parse().unwrap()));
+        let key = identity::Keypair::generate_ed25519();
+        assert!(!is_record_keeper(&key.public().to_peer_id()));
+
+        // Without one the message is the same as from the released app.
+        let plain = serde_json::to_value(LaborInventory::default()).unwrap();
+        assert!(plain.get("wallet").is_none());
+        let answer = serde_json::to_value(LaborInventoryResponse::default()).unwrap();
+        assert!(answer.get("walletOnRecord").is_none() && answer.get("walletRefused").is_none());
+
+        // The names the record keeper reads and writes.
+        let link = WalletLink::sign(&key, "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed").unwrap();
+        let named = LaborInventory {
+            wallet: Some(link.clone()),
+            ..Default::default()
+        };
+        assert_eq!(serde_json::to_value(named).unwrap()["wallet"], serde_json::json!(link));
+        let mut answer = answer;
+        answer["walletOnRecord"] = link.address.clone().into();
+        let read: LaborInventoryResponse = serde_json::from_value(answer).unwrap();
+        assert_eq!(read.wallet_on_record, Some(link.address));
+    }
+
+    #[test]
     fn labor_wire_capabilities_advertise_sparse_inventory_gate() {
         let capabilities = labor_wire_capabilities();
         assert!(capabilities.contains(&LABOR_CAPABILITY_INVENTORY_V2.to_string()));
@@ -5336,8 +5390,10 @@ mod tests {
             .audit_labor_inventory("nobody", LABOR_INVENTORY_LIMIT)
             .unwrap()
             .verification_ids;
-        // Newest first, plus a page of older ones, never one twice.
-        assert_eq!(offered.len(), LABOR_INVENTORY_LIMIT);
+        // Newest first, plus a page of older ones, never one twice. Which page depends
+        // on the clock, and the last one is shorter.
+        let newest = LABOR_INVENTORY_LIMIT - LABOR_INVENTORY_LIMIT / 8;
+        assert!((newest + 1..=LABOR_INVENTORY_LIMIT).contains(&offered.len()));
         assert_eq!(offered.iter().collect::<HashSet<_>>().len(), offered.len());
         assert!(offered.iter().all(|id| checks.contains(id)));
 

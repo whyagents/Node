@@ -1125,3 +1125,36 @@ dialog.plain {
     opacity: 1;
   }
 }
+
+/* The wallet address, in the balance panel. */
+.wallet {
+  margin-top: 0.8em;
+  border-top: 1px solid var(--line);
+}
+.wallet .item {
+  border-bottom: none;
+}
+.wallet code {
+  display: block;
+  font-size: 0.94em;
+  line-height: 1.6;
+}
+.wallet input {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6em 0.7em;
+}
+.wallet input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.wallet form button {
+  font-weight: 500;
+  padding: 0.6em 0;
+}
+.wallet [role="alert"] {
+  color: var(--fg);
+}
