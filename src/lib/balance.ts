@@ -24,8 +24,9 @@ export function shownBalance(credits: number) {
   return cents.format(Math.floor((credits * 100) / CREDITS_PER_DOLLAR) / 100);
 }
 
-// This computer's figure on the official count. Null while it could not be read or checked.
-export type OfficialCount = { credits: number; asOf: string } | null;
+// This computer's figures on the official count. Null while it could not be read or checked.
+// Pay for a job is held for a week, in case a re-check finds something.
+export type OfficialCount = { credits: number; onHold: number; failed: number; asOf: string } | null;
 
 // The width of the shown amount in units of its size, so that a longer one can shrink to fit.
 export function balanceWidth(shown: string) {

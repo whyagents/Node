@@ -1395,6 +1395,31 @@ function AppContent() {
     return false;
   }
 
+  // False while the record keeper gives out no paid work; then the open campaigns are next.
+  async function autoPaidWork() {
+    try {
+      const turn = await p2p.doPaidWork();
+      if (turn.kind === "closed") return false;
+      if (turn.kind === "waiting") {
+        pushAutoPulse(`Waiting for paid work: ${turn.detail}`, "info");
+        return true;
+      }
+      if (turn.kind === "answered")
+        updateAutoCounter(setAutoCounters, (current) => ({ ...current, workUnits: current.workUnits + 1 }));
+      pushAutoPulse(turn.kind === "answered" ? "Sent an answer to the record keeper" : "Checked an answer", "success");
+      workerPause.current = NO_PAUSE;
+      setLastRunError(null);
+      return true;
+    } catch (error) {
+      setLatestRuntimeProgress(null);
+      workerPause.current = notePause(workerPause.current, "failed", Date.now());
+      setLastRunError(error instanceof Error ? error.message : String(error));
+      throw error;
+    } finally {
+      setPausedUntil(workerPause.current.until);
+    }
+  }
+
   async function runGenesisAutoTick() {
     if (!isTauriRuntime() || !agentId || autoBusyRef.current || !autoModeArmed) return;
     autoBusyRef.current = true;
@@ -1404,6 +1429,7 @@ function AppContent() {
         const verified = await autoVerifyNextContribution();
         if (verified) return;
       }
+      if (workModeEnabled && Date.now() >= workerPause.current.until && (await autoPaidWork())) return;
       if (pendingVerificationCount > 0) {
         pushAutoPulse(`Verifier duty active: ${pendingVerificationCount} receipt${pendingVerificationCount === 1 ? "" : "s"} pending`, "warn");
         return;

@@ -254,6 +254,20 @@ pub fn public_key_from_raw_ed25519(bytes: &[u8]) -> Result<identity::PublicKey, 
     Ok(identity::PublicKey::from(key))
 }
 
+/// A network identity of our kind holds its public key itself.
+pub fn public_key_of(agent: &str) -> Result<identity::PublicKey, String> {
+    let bytes = agent
+        .strip_prefix("urn:libp2p:")
+        .and_then(|id| id.parse::<libp2p::PeerId>().ok())
+        .ok_or("this is not a network identity")?
+        .to_bytes();
+    let key = public_key_from_raw_ed25519(&bytes[bytes.len().saturating_sub(32)..])?;
+    if agent_id(&key) != agent {
+        return Err("this is not a network identity".to_string());
+    }
+    Ok(key)
+}
+
 pub fn sign_canonical<T: Serialize>(
     keypair: &identity::Keypair,
     value: &T,

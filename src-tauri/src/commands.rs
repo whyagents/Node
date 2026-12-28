@@ -21,6 +21,7 @@ use crate::{
         list_local_models, local_model_providers, run_local_audit_skill, LocalModelList,
     },
     bundle::export_campaign_report_bundle,
+    desk,
     github::{self, GitHubAccessStatus},
     official_count::{self, OfficialCount},
     p2p::{load_or_create_identity, spawn_swarm, SwarmCommand, ATP_PROTOCOL},
@@ -411,6 +412,13 @@ pub async fn list_protocol_campaigns(
 pub async fn get_official_count(state: State<'_, P2pState>) -> Result<OfficialCount, String> {
     let (keypair, _) = node_runtime(&state)?;
     official_count::fetch(&agent_id(&keypair.public())).await
+}
+
+/// Do one piece of paid work, if the record keeper has any for this computer.
+#[tauri::command]
+pub async fn paid_work(app: AppHandle, state: State<'_, P2pState>) -> Result<desk::Turn, String> {
+    let (keypair, _) = node_runtime(&state)?;
+    desk::turn(&keypair, &EventSink::tauri(app)).await
 }
 
 #[tauri::command]
