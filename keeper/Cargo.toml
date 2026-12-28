@@ -13,9 +13,10 @@ libp2p = { version = "0.56", features = ["dns", "identify", "json", "macros", "n
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_jcs = "0.2"
-serde_json = "1"
+# float_roundtrip: signatures cover decimal numbers, which have to come back unchanged.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
 
 [profile.release]

@@ -154,6 +154,20 @@ pub fn resign(
     r
 }
 
+/// Give a check another id and sign it again.
+pub fn rename(checker: &Keypair, check: &VerificationResult, id: &str) -> VerificationResult {
+    let mut c = check.clone();
+    c.verification_id = id.to_string();
+    let mut body = serde_json::to_value(&c).unwrap();
+    for field in ["verificationHash", "signature"] {
+        body.as_object_mut().unwrap().remove(field);
+    }
+    c.verification_hash = hash(&body);
+    c.signature = sign_canonical(checker, &body).unwrap();
+    verify_signed_verification(&c).expect("the test's own signature is good");
+    c
+}
+
 pub fn inventory(results: &[&NodeContribution], checks: &[&VerificationResult]) -> Value {
     json!({"kind": "labor_inventory", "payload": {
         "testnetId": why_keeper::wire::NETWORK_ID, "appVersion": "0.15.1",
