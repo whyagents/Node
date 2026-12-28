@@ -11,7 +11,7 @@ import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
 import { Balance, BalancePanel, useGain } from "@/components/Balance";
 import type { OfficialCount } from "@/lib/balance";
-import { checksToday, creditsToday, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
+import { checksToday, creditsToday, networkReachable, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
 import { TitleBar } from "@/components/layout/TitleBar";
 import {
@@ -1467,7 +1467,7 @@ function AppContent() {
   }
 
   const native = isTauriRuntime();
-  const reachable = !!networkInfo && (networkInfo.relay_connected || peerCount > 0);
+  const reachable = networkReachable(networkInfo, peerCount);
   const [link, setLink] = useState<"starting" | "online" | "offline">("starting");
   useEffect(() => {
     if (reachable) {

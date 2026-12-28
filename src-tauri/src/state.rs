@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
+    time::Instant,
 };
 
 use serde::Serialize;
@@ -35,6 +36,18 @@ pub struct P2pShared {
     /// Keeping this state prevents an immediate dial from racing the closing
     /// socket and leaving the relay path stuck in CLOSE_WAIT.
     pub infrastructure_recycle_pending: HashSet<String>,
+    /// This node's own dials to each infrastructure peer, by peer id.
+    pub infrastructure_dials: HashMap<String, InfrastructureDials>,
+}
+
+/// This node's own dials to one infrastructure peer.
+#[derive(Default, Clone, Copy)]
+pub struct InfrastructureDials {
+    /// How many were started since a round last saw the peer connected.
+    /// Decides which local port the next one leaves from.
+    pub started: u32,
+    /// When the last one started.
+    pub last_started: Option<Instant>,
 }
 
 #[derive(Default, Clone)]
