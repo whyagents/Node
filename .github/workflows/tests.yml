@@ -1,0 +1,125 @@
+name: Tests
+
+# Runs the project's own tests on every pull request to `main`, so that a change
+# is checked before it is merged. Three parts run side by side: the screens, the
+# app and the record keeper.
+#
+# It only reads the code. It releases nothing and starts neither the app, the
+# relay nor the keeper, so it never joins the network: the tests talk to
+# 127.0.0.1 only.
+#
+# To run it by hand: Actions, Tests, "Run workflow".
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the push before it.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Rust that relay/Dockerfile builds the relay and the keeper with.
+  RUST_VERSION: "1.96"
+
+jobs:
+  screen:
+    name: Screen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+  # On macOS: the system the app is released for first, and the one where it
+  # builds without extra system packages.
+  app:
+    name: App
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Cache the build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "src-tauri -> target"
+          cache-on-failure: true
+
+      - name: Formatting
+        id: formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      # Also when only the formatting is off, so that one run shows both.
+      - name: Tests
+        if: ${{ success() || steps.formatting.conclusion == 'failure' }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+  # On Linux: the system the keeper runs on.
+  keeper:
+    name: Record keeper
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Cache the build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "keeper -> target"
+          cache-on-failure: true
+
+      - name: Formatting
+        id: formatting
+        run: cargo fmt --manifest-path keeper/Cargo.toml --check
+
+      # Also when only the formatting is off, so that one run shows both.
+      - name: Tests
+        if: ${{ success() || steps.formatting.conclusion == 'failure' }}
+        env:
+          # One test runs the public checking script, keeper/check-count.mjs,
+          # against a keeper on 127.0.0.1. It does so only when NODE_BIN names
+          # the Node program; without it that part is skipped without a word.
+          NODE_BIN: node
+        run: cargo test --manifest-path keeper/Cargo.toml --locked
