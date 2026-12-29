@@ -1,6 +1,8 @@
 //! Rule 4: only checked work with a readable AI answer counts, and pay never
 //! follows a number the worker wrote about itself.
 
+use serde::{Deserialize, Serialize};
+
 use crate::audit_labor::{copies_the_instructions, NodeContribution};
 
 /// Flat pay for one check of a paid result.
@@ -67,4 +69,36 @@ pub fn unreadable(result: &NodeContribution) -> Option<&'static str> {
         return Some("the AI copied the example from its instructions");
     }
     None
+}
+
+/// What a reference computer found when it read an answer with the agreed model.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Recheck {
+    /// Pieces of text the model would have written just so.
+    pub same: u32,
+    /// The others: where in the text, and how much likelier the model's own choice
+    /// was than what is written there (the difference of the logarithms).
+    pub misses: Vec<(u32, f64)>,
+    /// How much likelier it was to go on where the answer ends; 0 when the model ends there too.
+    pub end: f64,
+}
+
+/// A miss up to this is two words that were almost equally likely, and computers
+/// round differently.
+const CLOSE: f64 = 2.0;
+/// Of a hundred pieces, so many may be such misses, and a few more in a short answer.
+const CLOSE_PER_HUNDRED: usize = 6;
+const FEW: usize = 5;
+
+/// Whether an answer came from the agreed model.
+///
+/// Not one clear miss is allowed: somebody could write a text that the model then goes
+/// on repeating by itself, and one piece would be enough to start it.
+pub fn genuine(found: &Recheck) -> bool {
+    let close = |gap: f64| (0.0..=CLOSE).contains(&gap);
+    let pieces = found.same as usize + found.misses.len();
+    found.misses.iter().all(|(_, gap)| close(*gap))
+        && found.misses.len() <= FEW + pieces * CLOSE_PER_HUNDRED / 100
+        && close(found.end)
 }

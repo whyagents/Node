@@ -378,6 +378,9 @@ export interface GuardianTarget {
   tags: string[];
 }
 
+/** What came of asking the record keeper for paid work once. */
+export type PaidTurn = { kind: "closed" | "answered" | "checked" } | { kind: "waiting"; detail: string };
+
 export interface AuditRuntimeProgress {
   campaignId: string;
   workUnitId: string;

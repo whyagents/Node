@@ -2450,7 +2450,7 @@ fn lmstudio_endpoint() -> &'static str {
     "http://localhost:1234/v1"
 }
 
-fn ollama_endpoint() -> &'static str {
+pub(crate) fn ollama_endpoint() -> &'static str {
     "http://localhost:11434"
 }
 

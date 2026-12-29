@@ -96,7 +96,8 @@ export async function readCount(url = COUNT_URL, keeper = KEEPER) {
       seen.add(once);
     }
     credits.set(worker, (credits.get(worker) ?? 0) + workerCredits);
-    credits.set(checker, (credits.get(checker) ?? 0) + checkerCredits);
+    // Work the keeper handed out names no checker, because checking it is not paid.
+    if (checkerCredits) credits.set(checker, (credits.get(checker) ?? 0) + checkerCredits);
     total += workerCredits + checkerCredits;
   }
   if (seals.at(-1) !== count.lastSeal || total !== count.totalCredits)

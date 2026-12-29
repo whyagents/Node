@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::{sync::Mutex, time::Duration};
 
-use crate::atp::{agent_id, public_key_from_raw_ed25519, verify_canonical};
+use crate::atp::{public_key_of, verify_canonical};
 
 const COUNT_URL: &str = "https://cyphes-atp-network.fly.dev/";
 /// The record keeper's key, as its network identity. Changing the keeper means
@@ -27,6 +27,10 @@ static MOST_PAID: Mutex<u64> = Mutex::new(0);
 pub struct OfficialCount {
     /// What this computer has on the official count.
     pub credits: u64,
+    /// Earned, and held for a week in case a re-check finds something.
+    pub on_hold: u64,
+    /// Answers of this computer that did not come from the agreed AI model.
+    pub failed: usize,
     pub as_of: String,
 }
 
@@ -65,7 +69,7 @@ fn read(
         .and_then(|fields| fields.remove("signature"))
         .and_then(|signature| signature.as_str().map(str::to_string))
         .ok_or("the official count is not signed")?;
-    verify_canonical(&keeper_key(keeper)?, &statement, &signature)
+    verify_canonical(&public_key_of(keeper)?, &statement, &signature)
         .map_err(|_| "the official count is not signed by the WHY record keeper")?;
     if statement["network"] != NETWORK {
         return Err("the official count is for another network".to_string());
@@ -83,37 +87,31 @@ fn read(
     if paid < most_paid {
         return Err("the official count went backwards".to_string());
     }
-    let credits = statement["computers"]
-        .as_array()
-        .ok_or("the official count is not complete")?
-        .iter()
-        .find(|entry| entry["computer"] == local_agent_id)
-        .and_then(|entry| entry["credits"].as_u64())
-        .unwrap_or(0);
-    Ok((OfficialCount { credits, as_of }, paid))
-}
-
-/// A network identity of this kind holds the public key itself.
-fn keeper_key(agent: &str) -> Result<libp2p::identity::PublicKey, String> {
-    let peer = agent
-        .strip_prefix("urn:libp2p:")
-        .and_then(|id| id.parse::<libp2p::PeerId>().ok())
-        .ok_or("the record keeper's identity is not valid")?;
-    let bytes = peer.to_bytes();
-    let raw = bytes
-        .get(bytes.len().saturating_sub(32)..)
-        .unwrap_or_default();
-    let key = public_key_from_raw_ed25519(raw)?;
-    if agent_id(&key) != agent {
-        return Err("the record keeper's identity is not valid".to_string());
-    }
-    Ok(key)
+    let mine = |list: &Value| {
+        list.as_array().map(|list| {
+            list.iter()
+                .find(|entry| entry["computer"] == local_agent_id)
+                .and_then(|entry| entry["credits"].as_u64())
+                .unwrap_or(0)
+        })
+    };
+    let count = OfficialCount {
+        credits: mine(&statement["computers"]).ok_or("the official count is not complete")?,
+        on_hold: mine(&statement["desk"]["onHold"]).unwrap_or(0),
+        failed: statement["desk"]["failed"].as_array().map_or(0, |list| {
+            list.iter()
+                .filter(|entry| entry["computer"] == local_agent_id)
+                .count()
+        }),
+        as_of,
+    };
+    Ok((count, paid))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::atp::sign_canonical;
+    use crate::atp::{agent_id, sign_canonical};
     use libp2p::identity::Keypair;
     use serde_json::json;
 
@@ -134,7 +132,7 @@ mod tests {
 
     #[test]
     fn the_built_in_keeper_identity_is_a_key() {
-        assert_eq!(agent_id(&keeper_key(KEEPER).unwrap()), KEEPER);
+        assert_eq!(agent_id(&public_key_of(KEEPER).unwrap()), KEEPER);
     }
 
     #[test]
@@ -144,7 +142,17 @@ mod tests {
         let read = |body: &[u8], seen| read(body, &id, "urn:libp2p:me", NOW, seen);
         let good = signed(&keeper, statement(3));
         let (count, paid) = read(&good, 3).unwrap();
-        assert_eq!((count.credits, paid), (140, 3));
+        assert_eq!(
+            (count.credits, count.on_hold, count.failed, paid),
+            (140, 0, 0, 3)
+        );
+        let mut held = statement(3);
+        held["desk"] = json!({
+            "onHold": [{ "computer": "urn:libp2p:me", "credits": 300 }],
+            "failed": [{ "computer": "urn:libp2p:me" }, { "computer": "urn:libp2p:you" }],
+        });
+        let (count, _) = read(&signed(&keeper, held), 3).unwrap();
+        assert_eq!((count.credits, count.on_hold, count.failed), (140, 300, 1));
 
         // Someone else's signature, a raised number, no signature at all.
         let forged = signed(&Keypair::generate_ed25519(), statement(3));
