@@ -49,12 +49,12 @@ jobs:
       - name: Tests
         run: npm test
 
-  # On macOS: the system the app is released for first, and the one where it
-  # builds without extra system packages.
+  # On macOS: the app builds there without extra system packages, and one test
+  # of the relay link exists for macOS only.
   app:
     name: App
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -86,7 +86,7 @@ jobs:
   keeper:
     name: Record keeper
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
