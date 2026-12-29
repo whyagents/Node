@@ -25,8 +25,9 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 | `KEEPER_PUBLIC_ADDR` | Address others reach it at |
 | `KEEPER_RELAY_ADDR` | The relay. **Without it the keeper joins no network** |
 | `KEEPER_WEB` | Where the count is published; default `127.0.0.1:8080` |
+| `KEEPER_WALLETS` | `on` from the day wallet addresses are taken; `off` takes no new ones. Left out, the keeper has never heard of them |
 
-`why-keeper count` prints the count.
+`why-keeper count` prints the count. It opens the book the way the keeper does, with the same settings: with `KEEPER_WALLETS=on` it is itself the first `on`.
 
 ## Rules for running it
 
@@ -37,9 +38,9 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 
 ## Why the count cannot be forged
 
-- **Signed.** The keeper signs every count with `keeper.key`, including the last seal of the payments and of the wallet addresses. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
+- **Signed.** The keeper signs every count with `keeper.key`, including the last seal of the payments and, from the first time it took them, of the wallet addresses. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
 - **Sealed.** Each payment carries a seal over itself and the payment before it. The database refuses to change or remove one.
-- **Open.** `/` is the count, `/payments?after=N` every payment, `/evidence?result=ID` the signed originals behind one, `/wallets?after=N` the wallet addresses computers named.
+- **Open.** `/` is the count, `/payments?after=N` every payment, `/evidence?result=ID` the signed originals behind one, and, from the first time the keeper took them, `/wallets?after=N` the wallet addresses computers named.
 - **Remembered.** `node check-count.mjs` recomputes all of it. A GitHub workflow does so several times a day and notes each new count on the branch `official-count`, with a copy of every payment and address, so a rewritten past would show, even if WHY did it.
 
 Whoever has `keeper.key` can sign as the keeper. If it is ever lost or stolen, a release with a new identity is needed.
@@ -47,6 +48,10 @@ Whoever has `keeper.key` can sign as the keeper. If it is ever lost or stolen, a
 ## Wallet addresses
 
 A computer may name one Ethereum address for its earnings. Its record is signed with the computer's own key and comes along with its normal messages. The keeper takes it from a computer that was paid for work at least once, seals it like a payment, and never changes it: the first address stays. The app does not send one yet; see [`payout/`](../payout/README.md).
+
+The keeper takes addresses only with `KEEPER_WALLETS` set to `on`. Until it has been `on` once, it answers as it did before it knew of them: it takes no notice of an address, has no `/wallets`, its count does not mention them, and nothing about them is written into the book. So an update of the keeper for another reason starts nothing. Left out or empty, the setting counts as never given. With any other value but `on` or `off` the keeper does not start. It says in its log whether addresses are taken now, and `walletsNamed` in the count shows everybody that they have been taken at some time.
+
+From the first `on`, the addresses are part of the record. `/wallets` and the two fields in the count stay, whatever the setting says later, and the seals are checked at every start. The keeper then does not start without the setting: a start that forgot it would otherwise stop the taking without a word. To stop it on purpose, write `off`: no new address is taken, and one that comes meanwhile is not kept. An older keeper started on such a book knows nothing of the addresses and stops the taking without a word, so after the first `on` do not go back to an older keeper.
 
 ## Restoring it
 

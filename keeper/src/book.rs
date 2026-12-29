@@ -3,7 +3,7 @@
 //! payments are unique per job, per result and per check, and can never be
 //! changed or removed.
 
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, ffi::OsStr, path::Path};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -42,6 +42,50 @@ pub struct Book {
     /// How often an id was asked for, so one that never arrives moves to the
     /// back of the line. In memory only.
     tried: HashMap<String, u32>,
+    /// Wallet addresses are taken while this is set, with `KEEPER_WALLETS`.
+    takes_wallets: bool,
+    /// Set from the first time they were taken, for good. Until then nothing in the
+    /// book is about them, and the keeper answers exactly as it did before it knew
+    /// of them. From then on they are part of the record: shown and checked,
+    /// whatever the setting says later.
+    knows_wallets: bool,
+}
+
+/// Made the first time wallet addresses are taken, and not before. From then on they
+/// are made again at every start, in case a guard or the index went missing.
+const WALLET_TABLES: &str = "
+    CREATE TABLE IF NOT EXISTS wallets (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        computer TEXT NOT NULL UNIQUE,
+        address TEXT NOT NULL,
+        received_ms INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        previous TEXT NOT NULL,
+        seal TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS wallets_fixed BEFORE UPDATE ON wallets
+        BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be changed'); END;
+    CREATE TRIGGER IF NOT EXISTS wallets_kept BEFORE DELETE ON wallets
+        BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be removed'); END;
+    CREATE INDEX IF NOT EXISTS payments_worker ON payments(worker);";
+
+/// What `KEEPER_WALLETS` says: `on`, `off`, or nothing when it is left out or empty.
+/// Anything else is a mistake, and the keeper does not start with one: a keeper that
+/// looks switched on and is not would cost people the weeks in which no address of
+/// theirs was on record.
+pub fn wallets_setting(setting: Option<&OsStr>) -> Result<Option<bool>, String> {
+    let Some(setting) = setting else {
+        return Ok(None);
+    };
+    // Only plain spaces and line ends are forgiven, as a settings file leaves them.
+    match setting
+        .to_str()
+        .map(|text| text.trim_matches(|c: char| c.is_ascii_whitespace()))
+    {
+        Some("") => Ok(None),
+        Some("off") => Ok(Some(false)),
+        Some("on") => Ok(Some(true)),
+        _ => Err("KEEPER_WALLETS can be on or off".to_string()),
+    }
 }
 
 pub fn millis(time: &str) -> Option<i64> {
@@ -109,23 +153,10 @@ impl Book {
                  paid_ms INTEGER NOT NULL,
                  previous TEXT NOT NULL,
                  seal TEXT NOT NULL);
-             CREATE INDEX IF NOT EXISTS payments_worker ON payments(worker);
              CREATE TRIGGER IF NOT EXISTS payments_fixed BEFORE UPDATE ON payments
                  BEGIN SELECT RAISE(ABORT, 'official payments cannot be changed'); END;
              CREATE TRIGGER IF NOT EXISTS payments_kept BEFORE DELETE ON payments
-                 BEGIN SELECT RAISE(ABORT, 'official payments cannot be removed'); END;
-             CREATE TABLE IF NOT EXISTS wallets (
-                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
-                 computer TEXT NOT NULL UNIQUE,
-                 address TEXT NOT NULL,
-                 received_ms INTEGER NOT NULL,
-                 json TEXT NOT NULL,
-                 previous TEXT NOT NULL,
-                 seal TEXT NOT NULL);
-             CREATE TRIGGER IF NOT EXISTS wallets_fixed BEFORE UPDATE ON wallets
-                 BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be changed'); END;
-             CREATE TRIGGER IF NOT EXISTS wallets_kept BEFORE DELETE ON wallets
-                 BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be removed'); END;",
+                 BEGIN SELECT RAISE(ABORT, 'official payments cannot be removed'); END;",
         )
         .map_err(text)?;
         db.execute(
@@ -140,15 +171,73 @@ impl Book {
             .map_err(text)?
             .parse()
             .map_err(text)?;
+        let knows_wallets = db
+            .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wallets'")
+            .map_err(text)?
+            .exists([])
+            .map_err(text)?;
+        if knows_wallets {
+            db.execute_batch(WALLET_TABLES).map_err(text)?;
+        }
         Ok(Self {
             db,
             start_ms,
             tried: HashMap::new(),
+            takes_wallets: false,
+            knows_wallets,
         })
     }
 
     pub fn start_ms(&self) -> i64 {
         self.start_ms
+    }
+
+    /// The book as the keeper itself opens it, whatever it goes on to do. The setting
+    /// is read before anything is touched, so that a mistake in it leaves no trace.
+    /// The seals are checked whatever it says. And a book that has once taken
+    /// addresses does not open without a word about them: a start that forgot the
+    /// setting would otherwise stop the taking in silence.
+    pub fn for_keeper(path: &Path, start_ms: i64, wallets: Option<&OsStr>) -> Result<Self, String> {
+        let wallets = wallets_setting(wallets)?;
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).map_err(text)?;
+        }
+        let mut book = Self::open(path, start_ms)?;
+        if !book.seals_hold()? {
+            return Err(
+                "a payment or an address in the book was altered; not starting".to_string(),
+            );
+        }
+        if wallets.is_none() && book.knows_wallets {
+            return Err(
+                "this book has taken wallet addresses: set KEEPER_WALLETS to on, or to off to take no new ones"
+                    .to_string(),
+            );
+        }
+        book.take_wallets(wallets == Some(true))?;
+        Ok(book)
+    }
+
+    /// Whether a new address is taken now.
+    pub fn takes_wallets(&self) -> bool {
+        self.takes_wallets
+    }
+
+    /// Whether addresses are part of what this book shows: from the first time they
+    /// were taken, for good.
+    pub fn shows_wallets(&self) -> bool {
+        self.knows_wallets
+    }
+
+    /// Take wallet addresses, or stop taking new ones. Their table is made the first
+    /// time, and from then on it stays, with all that is on record.
+    pub fn take_wallets(&mut self, yes: bool) -> Result<(), String> {
+        if yes && !self.knows_wallets {
+            self.db.execute_batch(WALLET_TABLES).map_err(text)?;
+            self.knows_wallets = true;
+        }
+        self.takes_wallets = yes;
+        Ok(())
     }
 
     /// Everything done in `work` is kept, or none of it.
@@ -449,6 +538,10 @@ impl Book {
     }
 
     fn wallet_seals_hold(&self) -> Result<bool, String> {
+        // A book that never took an address has no table of them.
+        if !self.knows_wallets {
+            return Ok(true);
+        }
         let (mut last, mut after) = ("start".to_string(), 0);
         loop {
             // A page at a time: the machine is small.
@@ -479,6 +572,7 @@ impl Book {
     /// copies a computer's key later cannot turn its earnings away. Only a
     /// computer that was paid for work can have one, so the table cannot be
     /// filled with made-up computers. Returns the address on record, or why not.
+    /// Only for a book that takes addresses: any other has no table for them.
     pub fn take_wallet(
         &mut self,
         record: Value,
@@ -671,7 +765,7 @@ impl Book {
             .into_iter()
             .map(|(why, count)| json!({ "reason": why, "results": count }))
             .collect::<Vec<_>>();
-        Ok(json!({
+        let mut count = json!({
             "what": "The official WHY count. A computer's own screen shows that computer's estimate.",
             "network": crate::wire::NETWORK_ID,
             "countBegan": rfc3339(self.start_ms),
@@ -682,9 +776,12 @@ impl Book {
             "unpaid": unpaid,
             "computers": computers,
             "lastSeal": self.last_seal()?,
-            "walletsNamed": number("SELECT count(*) FROM wallets")?,
-            "lastWalletSeal": self.last_wallet_seal()?,
-        }))
+        });
+        if self.knows_wallets {
+            count["walletsNamed"] = number("SELECT count(*) FROM wallets")?.into();
+            count["lastWalletSeal"] = self.last_wallet_seal()?.into();
+        }
+        Ok(count)
     }
 }
 

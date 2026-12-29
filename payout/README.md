@@ -40,7 +40,7 @@ The owner is the last word, and that has a price. It can name itself poster and 
 - [ ] The whole path has been rehearsed on a public test network, with the real hardware wallets. Copy this folder, and pass it with `--folder`.
 - [ ] The owner has an offline copy of `keeper.key`, and [restoring the keeper](../keeper/README.md#restoring-it) has been practised once.
 - [ ] The second check runs (below), and a false alarm made on purpose has reached the phone.
-- [ ] The keeper that takes wallet addresses is running, and the app with the wallet field (`OPEN` in `src-tauri/src/wallet.rs`) is out, at least two weeks before `startsAt`.
+- [ ] The keeper takes wallet addresses (`KEEPER_WALLETS = "on"` under `[env]` in `relay/fly.toml`, then update the keeper; `walletsNamed` in the count shows that it took, and the line stays for every later update), and the app with the wallet field (`OPEN` in `src-tauri/src/wallet.rs`) is out, at least two weeks before `startsAt`.
 - [ ] Every text that says credits can't be redeemed is changed, in the app, the README and `docs/`.
 
 ## Switching it on
@@ -104,6 +104,7 @@ It has to run where the computer that builds the lists has no login. Fork this r
 | The guardian key may be stolen | Owner: `setGuardian(new address)`, then `unpause()` if needed. It cannot take anything. A list it cancelled is posted again and waits its full time. |
 | The list that counts was posted again | Owner: `setPoster(new address)`. Nobody loses anything, but it blocks the next list. |
 | `build` stops: "no longer gives the list on file" | A past payment, address, exclusion or term was changed. Do not post. Compare with the branch `official-count`. |
+| `STOPPED` or `COULD NOT CHECK`, with: this record keeper does not take wallet addresses yet | The keeper was never told to take them, or an older keeper is running. Set `KEEPER_WALLETS = "on"` in `relay/fly.toml` and update the keeper. |
 | `STOPPED` or `COULD NOT CHECK`, and nothing else | Try again. After a day, look at the keeper and at the node. |
 | A correct list, but a computer is left out by mistake | Pay it from the Safe, and say so in public. |
 

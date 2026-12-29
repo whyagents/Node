@@ -5,6 +5,128 @@ use why_keeper::{atp::agent_id, book::*, network::now_ms, wire};
 fn fresh() -> Book {
     Book::in_memory(now_ms() - 60_000).unwrap()
 }
+/// As from the day wallet addresses are taken.
+fn taking_wallets() -> Book {
+    let mut book = fresh();
+    book.take_wallets(true).unwrap();
+    book
+}
+/// A new empty folder for one test. It is removed when the test ends, also when it fails.
+struct Folder(std::path::PathBuf);
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+impl std::ops::Deref for Folder {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+fn folder(name: &str) -> Folder {
+    let folder = std::env::temp_dir().join(format!("keeper-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    Folder(folder)
+}
+/// One job of the example project, done by `worker` and checked: an official payment.
+fn pay(book: &mut Book, worker: &libp2p::identity::Keypair, job: usize) {
+    let (owner, checker) = (key(1), key(3));
+    let w = work(worker, &project(&owner), job, Answer::default());
+    take(book, &w);
+    book.take_check(&check(&checker, &w.0, "accepted"), now_ms())
+        .unwrap();
+}
+/// Everything in the book file that is about wallets, by name.
+fn wallet_things_in(file: &std::path::Path) -> Vec<String> {
+    rusqlite::Connection::open(file)
+        .unwrap()
+        .prepare(
+            "SELECT name FROM sqlite_master
+             WHERE name LIKE '%wallet%' OR sql LIKE '%wallet%' OR name = 'payments_worker'
+             ORDER BY name",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+/// What a book file holds besides the records themselves: every table, guard and
+/// index as it was made, every line of `meta`, and how many rows each table has.
+fn shape_of(file: &std::path::Path) -> Vec<String> {
+    let db = rusqlite::Connection::open(file).unwrap();
+    let list = |sql: &str| -> Vec<String> {
+        db.prepare(sql)
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    let mut shape = list(
+        "SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_master ORDER BY 1",
+    );
+    for table in list("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY 1") {
+        let rows = list(&format!("SELECT CAST(count(*) AS TEXT) FROM \"{table}\""));
+        shape.push(format!("{table}: {} rows", rows[0]));
+    }
+    shape.extend(list("SELECT key || ' = ' || value FROM meta ORDER BY 1"));
+    shape
+}
+/// Their table with the index SQLite keeps for it, its two guards, and the index on payments.
+const WALLET_THINGS: [&str; 5] = [
+    "payments_worker",
+    "sqlite_autoindex_wallets_1",
+    "wallets",
+    "wallets_fixed",
+    "wallets_kept",
+];
+/// No word about wallets, whatever was sent.
+fn quiet(book: &mut Book, wallet: impl serde::Serialize) -> bool {
+    let answer = say(book, wallet);
+    !answer.to_string().to_lowercase().contains("wallet")
+}
+/// A keeper that takes no address answers a message that names one exactly as it
+/// answers the same message without it, and deals with the rest of it as ever: the
+/// result the message offers is asked for. `make` gives two keepers in the same state.
+fn deaf_to(make: impl Fn() -> Book, wallet: &serde_json::Value) -> bool {
+    let offered = work(&key(7), &project(&key(1)), 2, Answer::default()).0;
+    let answer = |named: bool| {
+        let mut message = inventory(&[&offered], &[]);
+        if named {
+            message["payload"]["wallet"] = wallet.clone();
+        }
+        wire::answer(&mut make(), message, now_ms())
+            .unwrap()
+            .unwrap()
+    };
+    let (with, without) = (answer(true), answer(false));
+    with == without
+        && with["payload"]["accepted"] == true
+        && with["payload"]["missingContributions"][0] == offered.contribution_id.as_str()
+}
+/// The fields of the count as it was before wallet addresses.
+fn count_is_as_before(book: &Book) -> bool {
+    let count = book.count(now_ms()).unwrap();
+    let mut fields = count.as_object().unwrap().keys().collect::<Vec<_>>();
+    fields.sort();
+    fields
+        == [
+            "asOf",
+            "computers",
+            "countBegan",
+            "jobsPaid",
+            "lastSeal",
+            "network",
+            "resultsReceived",
+            "totalCredits",
+            "unpaid",
+            "what",
+        ]
+        && !count.to_string().to_lowercase().contains("wallet")
+}
 fn credits(book: &Book, key: &libp2p::identity::Keypair) -> i64 {
     book.count(now_ms()).unwrap()["computers"]
         .as_array()
@@ -422,7 +544,7 @@ fn say(book: &mut Book, wallet: impl serde::Serialize) -> serde_json::Value {
 
 #[test]
 fn a_paid_computer_names_its_wallet_once() {
-    let (mut book, a, c) = (fresh(), key(1), key(3));
+    let (mut book, a, c) = (taking_wallets(), key(1), key(3));
     let w = work(&a, &project(&a), 0, Answer::default());
     take(&mut book, &w);
     assert_eq!(
@@ -458,7 +580,7 @@ fn a_paid_computer_names_its_wallet_once() {
 
 #[test]
 fn nobody_names_a_wallet_for_another_computer() {
-    let (mut book, a, b, c) = (fresh(), key(1), key(2), key(3));
+    let (mut book, a, b, c) = (taking_wallets(), key(1), key(2), key(3));
     let w = work(&a, &project(&a), 0, Answer::default());
     take(&mut book, &w);
     book.take_check(&check(&c, &w.0, "accepted"), now_ms())
@@ -484,7 +606,7 @@ fn nobody_names_a_wallet_for_another_computer() {
 /// It is read while everybody else waits.
 #[test]
 fn an_endless_name_costs_no_time() {
-    let (mut book, a, b) = (fresh(), key(1), key(2));
+    let (mut book, a, b) = (taking_wallets(), key(1), key(2));
     let w = work(&a, &project(&a), 0, Answer::default());
     take(&mut book, &w);
     book.take_check(&check(&b, &w.0, "accepted"), now_ms())
@@ -499,10 +621,11 @@ fn an_endless_name_costs_no_time() {
 
 #[test]
 fn an_address_cannot_be_changed_in_the_book() {
-    let file = std::env::temp_dir().join(format!("keeper-wallets-{}.sqlite3", std::process::id()));
-    let _ = std::fs::remove_file(&file);
+    let dir = folder("wallets");
+    let file = dir.join("official.sqlite3");
     let (a, b, c) = (key(1), key(2), key(3));
     let mut book = Book::open(&file, now_ms() - 60_000).unwrap();
+    book.take_wallets(true).unwrap();
     for (who, unit) in [(&a, 0), (&b, 1)] {
         let w = work(who, &project(&a), unit, Answer::default());
         take(&mut book, &w);
@@ -530,5 +653,321 @@ fn an_address_cannot_be_changed_in_the_book() {
         assert!(back.is_empty() || book.seals_hold().unwrap(), "{back}");
     }
     drop(book);
-    let _ = std::fs::remove_file(&file);
+}
+
+/// Updating the keeper must not start anything. Until it has been told to take
+/// addresses it takes no notice of one, its count has the fields it had before, and
+/// nothing about them is written into the book.
+#[test]
+fn without_its_switch_the_keeper_knows_nothing_of_wallets() {
+    let dir = folder("off");
+    let file = dir.join("official.sqlite3");
+    let (a, b) = (key(1), key(2));
+    let mut book = Book::open(&file, now_ms() - 60_000).unwrap();
+    assert!(!book.takes_wallets() && !book.shows_wallets());
+    pay(&mut book, &a, 0);
+    let twin = || {
+        let mut twin = fresh();
+        pay(&mut twin, &a, 0);
+        twin
+    };
+
+    // A paid computer names an address, as a changed copy of the app could. So does
+    // one that was never paid, and some send what is no address at all.
+    for record in [
+        serde_json::json!(link(&a, WALLET)),
+        serde_json::json!(link(&b, WALLET)),
+        serde_json::json!(5),
+        serde_json::json!({"address": WALLET}),
+        serde_json::json!([[]]),
+        serde_json::Value::Null,
+    ] {
+        assert!(quiet(&mut book, &record), "{record}");
+        assert!(deaf_to(twin, &record), "{record}");
+    }
+    assert!(count_is_as_before(&book));
+    assert!(book.seals_hold().unwrap());
+    // Told to stay off, it still writes nothing of wallets into the book.
+    book.take_wallets(false).unwrap();
+    assert_eq!(wallet_things_in(&file), Vec::<String>::new());
+
+    // Nothing was kept for later either: an address counts from the day it is taken.
+    book.take_wallets(true).unwrap();
+    assert!(book.takes_wallets() && book.shows_wallets());
+    assert_eq!(wallet_things_in(&file), WALLET_THINGS);
+    assert_eq!(book.count(now_ms()).unwrap()["walletsNamed"], 0);
+    assert_eq!(book.count(now_ms()).unwrap()["lastWalletSeal"], "start");
+    assert_eq!(say(&mut book, link(&a, WALLET))["walletOnRecord"], WALLET);
+    assert_eq!(book.count(now_ms()).unwrap()["walletsNamed"], 1);
+    drop(book);
+}
+
+/// Switched off after it took addresses, the keeper takes no new one and says nothing
+/// of them in its answers: not to the computer whose address is on record, and not to
+/// anybody else. What is on record stays public, and is still checked.
+#[test]
+fn switched_off_again_the_keeper_takes_no_new_address_and_keeps_the_record_public() {
+    let (a, b) = (key(1), key(2));
+    let make = || {
+        let mut book = taking_wallets();
+        pay(&mut book, &a, 0);
+        pay(&mut book, &b, 1);
+        assert_eq!(say(&mut book, link(&a, WALLET))["walletOnRecord"], WALLET);
+        book.take_wallets(false).unwrap();
+        book
+    };
+    let mut book = make();
+    assert!(!book.takes_wallets() && book.shows_wallets());
+    let rows = book.wallets(0, 10).unwrap();
+    let count = book.count(now_ms()).unwrap();
+    assert_eq!(count["walletsNamed"], 1);
+    assert_eq!(count["lastWalletSeal"], rows[0]["seal"]);
+
+    for record in [
+        serde_json::json!(link(&a, WALLET)),
+        serde_json::json!(link(&a, OTHER_WALLET)),
+        serde_json::json!(link(&b, OTHER_WALLET)),
+        serde_json::json!(5),
+        serde_json::Value::Null,
+    ] {
+        assert!(quiet(&mut book, &record), "{record}");
+        assert!(deaf_to(make, &record), "{record}");
+    }
+    // Nothing was added, and what is on record still shows and is still checked.
+    assert_eq!(book.wallets(0, 10).unwrap(), rows);
+    assert_eq!(book.count(now_ms()).unwrap()["walletsNamed"], 1);
+    assert_eq!(
+        book.count(now_ms()).unwrap()["lastWalletSeal"],
+        count["lastWalletSeal"]
+    );
+    assert!(book.seals_hold().unwrap());
+
+    book.take_wallets(true).unwrap();
+    assert_eq!(book.wallets(0, 10).unwrap(), rows);
+    // The address that came while it was off was not kept. It is taken when it comes again.
+    assert_eq!(
+        say(&mut book, link(&b, OTHER_WALLET))["walletOnRecord"],
+        OTHER_WALLET
+    );
+    assert_eq!(book.count(now_ms()).unwrap()["walletsNamed"], 2);
+}
+
+#[test]
+fn the_wallet_setting_is_on_or_off_and_nothing_else() {
+    let said = |text: &str| wallets_setting(Some(std::ffi::OsStr::new(text)));
+    assert_eq!(wallets_setting(None), Ok(None));
+    // Empty is the same as left out, as for every other setting.
+    for nothing in ["", " ", "\t\r\n"] {
+        assert_eq!(said(nothing), Ok(None), "{nothing:?}");
+    }
+    for on in ["on", " on ", "on\n", "\ton\r\n"] {
+        assert_eq!(said(on), Ok(Some(true)), "{on:?}");
+    }
+    for off in ["off", " off", "off\n"] {
+        assert_eq!(said(off), Ok(Some(false)), "{off:?}");
+    }
+    for mistake in [
+        "On",
+        "ON",
+        "Off",
+        "OFF",
+        "true",
+        "false",
+        "1",
+        "0",
+        "yes",
+        "no",
+        "on!",
+        "o n",
+        "\"on\"",
+        "on # from Monday",
+        // A space that is not a plain one, and a sign that takes no room.
+        "on\u{a0}",
+        "on\u{200b}",
+    ] {
+        assert!(said(mistake).is_err(), "{mistake:?}");
+    }
+    // Not even readable as text: a mistake, and not the same as left out.
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        for bytes in [&b"on\xA0"[..], &b"\xFF"[..]] {
+            assert!(wallets_setting(Some(std::ffi::OsStr::from_bytes(bytes))).is_err());
+        }
+    }
+}
+
+/// How the keeper itself opens its book, whatever it goes on to do.
+#[test]
+fn the_keeper_opens_its_book_only_with_a_clear_word_about_wallets() {
+    let said = |text: &'static str| Some(std::ffi::OsStr::new(text));
+    let dir = folder("start");
+    let file = dir.join("data").join("official.sqlite3");
+    let start = now_ms() - 60_000;
+    let a = key(1);
+
+    // A mistake leaves no trace: no book and not even its folder, so a start that
+    // fails does not set the day the count begins.
+    assert!(Book::for_keeper(&file, start, said("yes")).is_err());
+    assert!(!file.parent().unwrap().exists());
+
+    // Without a word it has never heard of wallets, and the book stays as it was.
+    let mut book = Book::for_keeper(&file, start, None).unwrap();
+    assert!(!book.takes_wallets() && !book.shows_wallets() && count_is_as_before(&book));
+    pay(&mut book, &a, 0);
+    assert!(quiet(&mut book, link(&a, WALLET)));
+    drop(book);
+    assert!(Book::for_keeper(&file, start, said("off")).is_ok());
+    assert_eq!(
+        wallet_things_in(&file),
+        Vec::<String>::new(),
+        "off, the keeper leaves the book as it was"
+    );
+    // Not a table, not a guard, not one line more than a book that was only ever
+    // opened plainly and paid the same job.
+    let plain = dir.join("plain.sqlite3");
+    let mut twin = Book::open(&plain, start).unwrap();
+    pay(&mut twin, &a, 0);
+    drop(twin);
+    assert_eq!(shape_of(&file), shape_of(&plain));
+
+    // A book from before, with payments in it, takes addresses from the day it is told to.
+    let book = Book::for_keeper(&file, start, said("on")).unwrap();
+    assert!(book.takes_wallets() && book.shows_wallets());
+    assert_eq!(wallet_things_in(&file), WALLET_THINGS);
+    drop(book);
+
+    // From that day it does not open without a word, even before the first address
+    // is on record. A start that forgot the setting would otherwise stop the taking
+    // in silence.
+    for forgotten in [None, said(""), said(" ")] {
+        let error = Book::for_keeper(&file, start, forgotten).err().unwrap();
+        assert!(error.contains("KEEPER_WALLETS"), "{error}");
+    }
+    let mut book = Book::for_keeper(&file, start, said("on")).unwrap();
+    assert_eq!(say(&mut book, link(&a, WALLET))["walletOnRecord"], WALLET);
+    drop(book);
+
+    // Off has to be said. Then no new address is taken, and the record stays public.
+    let mut book = Book::for_keeper(&file, start, said("off")).unwrap();
+    assert!(!book.takes_wallets() && book.shows_wallets());
+    assert_eq!(book.count(now_ms()).unwrap()["walletsNamed"], 1);
+    assert!(quiet(&mut book, link(&a, WALLET)));
+    drop(book);
+
+    // A guard or the index that went missing is made again at the next start,
+    // whatever the setting says.
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "DROP TRIGGER wallets_fixed; DROP TRIGGER wallets_kept; DROP INDEX payments_worker",
+        )
+        .unwrap();
+    assert_eq!(wallet_things_in(&file).len(), 2);
+    drop(Book::for_keeper(&file, start, said("off")).unwrap());
+    assert_eq!(wallet_things_in(&file), WALLET_THINGS);
+
+    // An altered address stops it, whatever the setting says.
+    rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(&format!(
+            "DROP TRIGGER wallets_fixed; UPDATE wallets SET address = '{OTHER_WALLET}'"
+        ))
+        .unwrap();
+    for setting in [said("on"), said("off")] {
+        let error = Book::for_keeper(&file, start, setting).err().unwrap();
+        assert!(error.contains("altered"), "{error}");
+    }
+}
+
+/// An altered payment stops the keeper as it opens its book: with any setting, and
+/// with none, which is how it runs today.
+#[test]
+fn an_altered_payment_stops_the_keeper_whatever_it_was_told_about_wallets() {
+    let said = |text: &'static str| Some(std::ffi::OsStr::new(text));
+    let start = now_ms() - 60_000;
+    for (name, before, now) in [
+        ("none", None, None),
+        ("off", None, said("off")),
+        ("on", None, said("on")),
+        ("on-then-off", said("on"), said("off")),
+        ("on-then-on", said("on"), said("on")),
+    ] {
+        let dir = folder(&format!("altered-{name}"));
+        let file = dir.join("official.sqlite3");
+        let mut book = Book::for_keeper(&file, start, before).unwrap();
+        pay(&mut book, &key(1), 0);
+        drop(book);
+        assert!(
+            Book::for_keeper(&file, start, now.or(before)).is_ok(),
+            "{name}"
+        );
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute_batch(
+                "DROP TRIGGER payments_fixed;
+                 UPDATE payments SET worker_credits = worker_credits + 1",
+            )
+            .unwrap();
+        let error = Book::for_keeper(&file, start, now.or(before))
+            .err()
+            .expect(name);
+        assert!(error.contains("altered"), "{name}: {error}");
+    }
+}
+
+/// The setting reaches the keeper as it starts. `count` prints the count and ends: it
+/// opens no connection and makes no key.
+#[test]
+fn the_keeper_reads_its_wallet_setting_as_it_starts() {
+    let dir = folder("setting");
+    let count = |data: &std::path::Path, setting: Option<&std::ffi::OsStr>| {
+        let mut keeper = std::process::Command::new(env!("CARGO_BIN_EXE_why-keeper"));
+        keeper.arg("count").env_clear().env("KEEPER_DATA_DIR", data);
+        if let Some(setting) = setting {
+            keeper.env("KEEPER_WALLETS", setting);
+        }
+        let done = keeper.output().unwrap();
+        (
+            done.status.success(),
+            String::from_utf8_lossy(&done.stdout).to_string(),
+        )
+    };
+    let said = |text: &'static str| Some(std::ffi::OsStr::new(text));
+    let data = dir.join("data");
+
+    // A mistake stops it before it says anything, and before it makes anything.
+    for mistake in [said("yes"), said("ON"), said("0")] {
+        let (started, count) = count(&data, mistake);
+        assert!(!started && count.is_empty(), "{mistake:?}: {count}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let (started, count) = count(&data, Some(std::ffi::OsStr::from_bytes(b"on\xA0")));
+        assert!(!started && count.is_empty(), "{count}");
+    }
+    assert!(!data.exists());
+
+    for off in [None, said(""), said("off")] {
+        let (started, count) = count(&data, off);
+        assert!(
+            started && count.contains("jobsPaid") && !count.contains("allet"),
+            "{off:?}: {count}"
+        );
+    }
+    let (started, said_on) = count(&data, said("on"));
+    assert!(
+        started && said_on.contains("\"walletsNamed\": 0"),
+        "{said_on}"
+    );
+    // From then on the book wants a word, and off no longer hides the record.
+    let (started, forgotten) = count(&data, None);
+    assert!(!started && forgotten.is_empty(), "{forgotten}");
+    let (started, said_off) = count(&data, said("off"));
+    assert!(
+        started && said_off.contains("\"walletsNamed\": 0"),
+        "{said_off}"
+    );
+    assert!(!data.join("keeper.key").exists());
 }
