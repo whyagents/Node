@@ -24,6 +24,7 @@ mod audit_runtime {
 }
 
 pub mod book;
+pub mod desk;
 pub mod network;
 pub mod rules;
 pub mod wire;

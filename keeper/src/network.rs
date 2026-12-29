@@ -20,18 +20,26 @@ use libp2p::{
 use serde_json::Value;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
 };
 
 use crate::{
     atp::{agent_id, sign_canonical},
     book::Book,
-    wire,
+    desk, wire,
 };
 
 const MAX_MESSAGE: u64 = 8 * 1024 * 1024;
 const MAX_CONNECTIONS: usize = 400;
 const PAYMENTS_PER_PAGE: i64 = 1_000;
+/// An answer is 16 KB at most, and a little more once it is written as JSON.
+const MAX_POST: usize = 64 * 1024;
+/// Messages that arrive at the same time. The machine has little memory.
+const MAX_MESSAGES: usize = 256;
+/// A whole message is 20 KB or so. Whoever takes longer makes room for others.
+const MESSAGE_TIME: Duration = Duration::from_secs(3);
+const BUSY: &[u8] =
+    b"HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
 
 pub type SharedBook = Arc<Mutex<Book>>;
 
@@ -226,29 +234,125 @@ fn page(book: &Book, key: &Keypair, path: &str) -> Result<Option<Value>, String>
             Err(_) => Ok(None),
         }
     } else if let Some(id) = path.strip_prefix("/evidence?result=") {
-        book.evidence(id)
+        // Ids look like sha256:…, and some programs write the colon in another way.
+        book.evidence(&id.replace("%3A", ":"))
     } else {
         Ok(None)
     }
 }
 
+/// What is asked for, and what of the body came with it.
+struct Request {
+    method: String,
+    path: String,
+    length: usize,
+    body: Vec<u8>,
+}
+
+async fn request(stream: &mut TcpStream) -> Option<Request> {
+    let mut read = Vec::new();
+    let mut part = [0u8; 4096];
+    let end = loop {
+        if let Some(end) = read.windows(4).position(|four| four == b"\r\n\r\n") {
+            break end;
+        }
+        let more = stream.read(&mut part).await.ok()?;
+        read.extend_from_slice(&part[..more]);
+        if more == 0 || read.len() > 16 * 1024 {
+            return None;
+        }
+    };
+    let head = String::from_utf8_lossy(&read[..end]).to_string();
+    let mut first = head.split(' ');
+    Some(Request {
+        method: first.next()?.to_string(),
+        path: first.next()?.to_string(),
+        length: head
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+            .map_or(Some(0), |(_, length)| length.trim().parse().ok())?,
+        body: read.split_off(end + 4),
+    })
+}
+
+/// The rest of a message for the job desk.
+async fn message(stream: &mut TcpStream, request: Request) -> Option<Value> {
+    let Request {
+        length, mut body, ..
+    } = request;
+    if length > MAX_POST {
+        return None;
+    }
+    let mut part = [0u8; 4096];
+    while body.len() < length {
+        let more = stream.read(&mut part).await.ok()?;
+        if more == 0 {
+            return None;
+        }
+        body.extend_from_slice(&part[..more]);
+    }
+    body.truncate(length);
+    serde_json::from_slice(&body).ok()
+}
+
+/// Settle what is due, every minute.
+pub async fn settle(book: SharedBook) {
+    let mut minute = tokio::time::interval(Duration::from_secs(60));
+    loop {
+        minute.tick().await;
+        let settled = book
+            .lock()
+            .map_err(|e| e.to_string())
+            .and_then(|mut book| book.together(|book| book.settle(now_ms())));
+        match settled {
+            Ok(0) => {}
+            Ok(paid) => eprintln!("desk: {paid} answers paid"),
+            Err(error) => eprintln!("desk: {error}"),
+        }
+    }
+}
+
 pub async fn publish(listener: TcpListener, book: SharedBook, key: Keypair) {
     let key = Arc::new(key);
-    while let Ok((mut stream, _)) = listener.accept().await {
-        let (book, key) = (book.clone(), key.clone());
+    let messages = Arc::new(tokio::sync::Semaphore::new(MAX_MESSAGES));
+    loop {
+        let Ok((mut stream, _)) = listener.accept().await else {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            continue;
+        };
+        let (book, key, messages) = (book.clone(), key.clone(), messages.clone());
         tokio::spawn(tokio::time::timeout(Duration::from_secs(10), async move {
-            let mut request = [0u8; 2048];
-            let read = stream.read(&mut request).await.unwrap_or(0);
-            let request = String::from_utf8_lossy(&request[..read]).to_string();
-            let path = request.split(' ').nth(1).unwrap_or("/");
-            let answer = book
-                .lock()
-                .map_err(|e| e.to_string())
-                .and_then(|book| page(&book, &key, path));
+            let Some(request) = request(&mut stream).await else {
+                return;
+            };
+            let answer = if (request.method.as_str(), request.path.as_str()) == ("POST", "/desk") {
+                // Only messages are counted, so slow senders never keep anybody from the count.
+                let Ok(_one) = messages.try_acquire() else {
+                    let _ = stream.write_all(BUSY).await;
+                    return;
+                };
+                let message =
+                    tokio::time::timeout(MESSAGE_TIME, message(&mut stream, request)).await;
+                match message.ok().flatten() {
+                    None => Ok(None),
+                    Some(message) => book.lock().map_err(|e| e.to_string()).and_then(|mut book| {
+                        book.together(|book| desk::answer(book, &message, now_ms()))
+                            .map(Some)
+                    }),
+                }
+            } else {
+                book.lock()
+                    .map_err(|e| e.to_string())
+                    .and_then(|book| page(&book, &key, &request.path))
+            };
             let (status, body) = match answer {
                 Ok(Some(answer)) => ("200 OK", format!("{answer:#}\n")),
                 Ok(None) => ("404 Not Found", "{}\n".to_string()),
-                Err(_) => ("503 Service Unavailable", "{}\n".to_string()),
+                Err(error) => {
+                    eprintln!("page: {error}");
+                    ("503 Service Unavailable", "{}\n".to_string())
+                }
             };
             let _ = stream
                 .write_all(

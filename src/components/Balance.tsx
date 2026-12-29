@@ -139,6 +139,8 @@ export function BalancePanel({ credits, official, today, children, anchor, onDis
   return (
     <Details label="Balance" anchor={anchor} onDismiss={onDismiss}>
       <Item name="Official credits">{official ? official.credits.toLocaleString() : "Not available"}</Item>
+      {!!official?.onHold && <Item name="On hold for a week">{official.onHold.toLocaleString()}</Item>}
+      {!!official?.failed && <Item name="Answers that failed a second look">{official.failed.toLocaleString()}</Item>}
       <Item name="Estimated credits">{credits === null ? "Not loaded" : credits.toLocaleString()}</Item>
       {credits !== null && <Item name="Earned today">{today.toLocaleString()}</Item>}
       <Item name="Rate">{CREDIT_RATE}</Item>

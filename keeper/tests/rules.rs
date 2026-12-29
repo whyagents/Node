@@ -1,6 +1,12 @@
 mod common;
 use common::*;
-use why_keeper::{atp::agent_id, book::*, network::now_ms, wire};
+use why_keeper::{
+    atp::agent_id,
+    book::*,
+    network::now_ms,
+    rules::{self, Recheck},
+    wire,
+};
 
 fn fresh() -> Book {
     Book::in_memory(now_ms() - 60_000).unwrap()
@@ -970,4 +976,26 @@ fn the_keeper_reads_its_wallet_setting_as_it_starts() {
         "{said_off}"
     );
     assert!(!data.join("keeper.key").exists());
+}
+
+#[test]
+fn an_answer_counts_when_only_near_ties_differ() {
+    let found = |same: u32, gaps: Vec<f64>, end: f64| Recheck {
+        same,
+        misses: (0..).zip(gaps).collect(),
+        end,
+    };
+    let good = |found: Recheck| rules::genuine(&found);
+    assert!(good(found(300, vec![], 0.0)));
+    assert!(good(found(1, vec![], 0.0)));
+    // Two words that were almost equally likely, and an end that was a near thing.
+    assert!(good(found(300, vec![0.0, 0.4, 2.0], 2.0)));
+    // One clear miss is enough: the model may only have gone on with somebody else's text.
+    for gap in [2.1, 99.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(!good(found(699, vec![gap], 0.0)), "{gap}");
+        assert!(!good(found(699, vec![], gap)), "{gap}");
+    }
+    // Too many near ties are another model's hand.
+    assert!(good(found(277, vec![1.0; 23], 0.0)));
+    assert!(!good(found(276, vec![1.0; 24], 0.0)));
 }

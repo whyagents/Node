@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use crate::{
     audit_labor::WORK_UNIT_CLAIM_TTL_MS,
     commands::{claim_work_unit_headless, run_work_unit_headless, verify_next_pending_headless},
+    desk::{self, Turn},
     events::EventSink,
     state::P2pState,
     store::{AtpStore, MAX_PENDING_CONTRIBUTIONS_PER_WORKER},
@@ -340,6 +341,31 @@ pub async fn tick(
 
     if counters.is_paused(crate::store::now_millis()) {
         return;
+    }
+
+    // Paid work comes from the record keeper. While its desk is closed, the work below goes on.
+    let key = state
+        .inner
+        .lock()
+        .ok()
+        .and_then(|inner| inner.keypair.clone());
+    if let Some(key) = key {
+        match desk::turn(&key, events).await {
+            Ok(Turn::Closed) => {}
+            Ok(done) => {
+                if matches!(done, Turn::Answered) {
+                    counters.work_units_today += 1;
+                }
+                counters.note_run(true, crate::store::now_millis());
+                tracing::info!(?done, "[CONTRIBUTE] paid work");
+                return;
+            }
+            Err(error) => {
+                counters.note_run(false, crate::store::now_millis());
+                tracing::warn!(%error, "[CONTRIBUTE] paid work failed");
+                return;
+            }
+        }
     }
 
     // 2. Backpressure. Mirrors the cockpit's selfPending gate.

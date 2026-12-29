@@ -14,6 +14,7 @@ use crate::{
         verify_signed_work_unit_claim, AuditWorkUnitClaim, NodeContribution, VerificationResult,
         WORK_UNIT_CLAIM_TTL_MS,
     },
+    desk::{self, Desk},
     rules,
     wallet_link::WalletLink,
 };
@@ -37,7 +38,13 @@ pub enum Taken {
 use Taken::{Skipped, Stored};
 
 pub struct Book {
-    db: Connection,
+    pub(crate) db: Connection,
+    /// The job desk, once it has a date and reference computers.
+    pub desk: Option<Desk>,
+    /// When it first opened, as written in the book.
+    opened_ms: Option<i64>,
+    /// Answers a reference computer is checking: by whom, and until when.
+    pub(crate) leases: HashMap<String, (String, i64)>,
     start_ms: i64,
     /// How often an id was asked for, so one that never arrives moves to the
     /// back of the line. In memory only.
@@ -94,13 +101,13 @@ pub fn millis(time: &str) -> Option<i64> {
         .map(|time| time.timestamp_millis())
 }
 
-fn rfc3339(ms: i64) -> String {
+pub(crate) fn rfc3339(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
         .map(|time| time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
         .unwrap_or_default()
 }
 
-fn text<E: std::fmt::Display>(error: E) -> String {
+pub(crate) fn text<E: std::fmt::Display>(error: E) -> String {
     error.to_string()
 }
 
@@ -159,6 +166,7 @@ impl Book {
                  BEGIN SELECT RAISE(ABORT, 'official payments cannot be removed'); END;",
         )
         .map_err(text)?;
+        db.execute_batch(desk::TABLES).map_err(text)?;
         db.execute(
             "INSERT OR IGNORE INTO meta VALUES ('start_ms', ?1)",
             params![start_ms.to_string()],
@@ -171,6 +179,16 @@ impl Book {
             .map_err(text)?
             .parse()
             .map_err(text)?;
+        let opened_ms = db
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'opened_ms'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(text)?
+            .map(|value| value.parse().map_err(text))
+            .transpose()?;
         let knows_wallets = db
             .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wallets'")
             .map_err(text)?
@@ -181,6 +199,9 @@ impl Book {
         }
         Ok(Self {
             db,
+            desk: None,
+            opened_ms,
+            leases: HashMap::new(),
             start_ms,
             tried: HashMap::new(),
             takes_wallets: false,
@@ -371,7 +392,7 @@ impl Book {
 
     pub fn take_check(&mut self, check: &VerificationResult, now_ms: i64) -> Result<Taken, String> {
         let id = &check.verification_id;
-        if !usable([id, &check.target_contribution_id]) {
+        if !usable([id, &check.target_contribution_id]) || id.starts_with(desk::HELD) {
             return Ok(Skipped("not a usable id"));
         }
         if self.has("SELECT 1 FROM checks WHERE id = ?1", id)? || self.is_set_aside(id)? {
@@ -428,13 +449,14 @@ impl Book {
     /// Rule 3. A job is paid once, to the first result that has a readable
     /// answer and a valid check; of its checks, the first received is paid.
     /// A result nobody checked cannot hold up a job. Once paid, it is final.
+    /// Results that arrive after the job desk has opened are not paid.
     fn pay_if_due(&mut self, result_id: &str, now_ms: i64) -> Result<(), String> {
         let row = self
             .db
             .query_row(
-                "SELECT job, json FROM results r WHERE id = ?1 AND unpaid_reason IS NULL
+                "SELECT job, json FROM results r WHERE id = ?1 AND unpaid_reason IS NULL AND received_ms < ?2
                  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.job = r.job)",
-                params![result_id],
+                params![result_id, self.desk_opens()],
                 |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
             )
             .optional()
@@ -459,37 +481,62 @@ impl Book {
                 continue;
             }
             let credits = rules::job_credits(&result.campaign_id, &job).unwrap_or(0);
-            let previous = self.last_seal()?;
-            let seal = seal(
-                &previous,
+            self.pay(
                 &job,
                 result_id,
                 &check.verification_id,
                 (&result.worker_agent_id, credits),
                 (&check.verifier_agent_id, rules::CHECK_CREDITS),
                 now_ms,
-            );
-            self.db
-                .execute(
-                    "INSERT INTO payments (job, result, \"check\", worker, worker_credits,
-                         checker, checker_credits, paid_ms, previous, seal)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    params![
-                        job,
-                        result_id,
-                        check.verification_id,
-                        result.worker_agent_id,
-                        credits,
-                        check.verifier_agent_id,
-                        rules::CHECK_CREDITS,
-                        now_ms,
-                        previous,
-                        seal
-                    ],
-                )
-                .map_err(text)?;
+            )?;
             break;
         }
+        Ok(())
+    }
+
+    /// The day the job desk opened, or will open. Once it has opened there is no way back to
+    /// paying by the older rules, whatever the settings say.
+    fn desk_opens(&self) -> i64 {
+        let set = self.desk.as_ref().map_or(i64::MAX, |desk| desk.from_ms);
+        self.opened_ms.map_or(set, |opened| opened.min(set))
+    }
+
+    pub(crate) fn remember_opening(&mut self, from_ms: i64) -> Result<(), String> {
+        if self.opened_ms.is_none() {
+            self.db
+                .execute(
+                    "INSERT INTO meta VALUES ('opened_ms', ?1)",
+                    params![from_ms.to_string()],
+                )
+                .map_err(text)?;
+            self.opened_ms = Some(from_ms);
+        }
+        Ok(())
+    }
+
+    /// Write a payment, sealed to the one before it. The only way to be paid.
+    pub(crate) fn pay(
+        &mut self,
+        job: &str,
+        result: &str,
+        check: &str,
+        worker: (&str, u32),
+        checker: (&str, u32),
+        now_ms: i64,
+    ) -> Result<(), String> {
+        let previous = self.last_seal()?;
+        let seal = seal(&previous, job, result, check, worker, checker, now_ms);
+        self.db
+            .execute(
+                "INSERT INTO payments (job, result, \"check\", worker, worker_credits,
+                     checker, checker_credits, paid_ms, previous, seal)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    job, result, check, worker.0, worker.1, checker.0, checker.1, now_ms, previous,
+                    seal
+                ],
+            )
+            .map_err(text)?;
         Ok(())
     }
 
@@ -691,6 +738,10 @@ impl Book {
 
     /// The signed originals behind one result: the work and every check of it.
     pub fn evidence(&self, result_id: &str) -> Result<Option<Value>, String> {
+        // Answers first. Their ids are fingerprints, while anybody can choose a result's.
+        if let Some(answer) = self.answer_evidence(result_id)? {
+            return Ok(Some(answer));
+        }
         let read = |json: String| serde_json::from_str::<Value>(&json).map_err(text);
         let result = self
             .db
@@ -728,7 +779,7 @@ impl Book {
                 "SELECT who, sum(work), sum(jobs), sum(checking), sum(checks) FROM (
                      SELECT worker who, worker_credits work, 1 jobs, 0 checking, 0 checks FROM payments
                      UNION ALL
-                     SELECT checker, 0, 0, checker_credits, 1 FROM payments)
+                     SELECT checker, 0, 0, checker_credits, 1 FROM payments WHERE checker_credits > 0)
                  GROUP BY who ORDER BY sum(work) + sum(checking) DESC, who",
             )
             .map_err(text)?
@@ -749,14 +800,16 @@ impl Book {
             .prepare(
                 "SELECT coalesce(unpaid_reason,
                      CASE WHEN EXISTS (SELECT 1 FROM payments p WHERE p.job = r.job)
-                          THEN 'the job was already paid' ELSE 'waiting for a valid check' END) why,
+                          THEN 'the job was already paid'
+                          WHEN r.received_ms >= ?1 THEN 'not a job the keeper handed out'
+                          ELSE 'waiting for a valid check' END) why,
                      count(*)
                  FROM results r
                  WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.result = r.id)
                  GROUP BY why ORDER BY 2 DESC, 1",
             )
             .map_err(text)?
-            .query_map([], |row| {
+            .query_map([self.desk_opens()], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
             })
             .map_err(text)?
@@ -777,6 +830,9 @@ impl Book {
             "computers": computers,
             "lastSeal": self.last_seal()?,
         });
+        if self.desk.is_some() {
+            count["desk"] = self.desk_count()?;
+        }
         if self.knows_wallets {
             count["walletsNamed"] = number("SELECT count(*) FROM wallets")?.into();
             count["lastWalletSeal"] = self.last_wallet_seal()?.into();

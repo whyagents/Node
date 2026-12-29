@@ -12,6 +12,31 @@ It runs beside the relay; see [`relay/README.md`](../relay/README.md).
 
 Pay is flat: 100 credits for a job, 135 for the three harder jobs, 40 for the check. These are the app's own base amounts without the bonuses that rest on numbers the worker writes about itself.
 
+## The job desk (built, not open)
+
+With the rules above, a changed app can write a believable answer without asking an AI, and be paid. The job desk closes that gap. It stays closed until the owner gives it a date.
+
+- **The keeper hands out the job.** One computer gets it, for 30 minutes. A job is paid once. It comes back when nobody answered in time, or when its answer failed, and then to another computer.
+- **One agreed AI model answers.** `phi4-mini` in Ollama, one exact file, one fixed setting. Then every answer can be checked by any computer with the same file.
+- **Reference computers read answers again.** They go through the answer piece by piece and note where the model would have written something else. Computers round differently, so an honest answer may differ where two words were almost equally likely. A single place where the model would clearly have written something else is too many. The rule is in `src/rules.rs`.
+- **Nobody knows which answers are read again.** Every one of a computer's first ten; after that the chance is 3 / (1 + answers on hold), never below 3 in 100.
+- **Pay is held for a week.** 100 credits for every job. If two reference computers find that an answer did not come from the agreed model, it is not paid, the computer loses half of what it has on hold, and its next ten answers are all read again. On average a faked answer costs more than it could bring. `cargo test --release --test cheats -- --ignored --nocapture` plays this out.
+- **Reference computers earn nothing.** An answer is paid only when everything drawn from that computer during the same week has been checked. So while they are away, pay waits.
+- **Nobody gets far ahead of the checks.** While an answer waits for its check, the computer can send 20 more, or as many as it had on hold before. Then it gets no more jobs until that answer was read.
+
+Anyone may run as many computers as they like. More computers bring more work, and faking does not become cheaper with their number.
+
+Everything about a settled answer is public: paid ones are listed on `/payments`, failed ones under `failed` in the count. `node desk/check-answer.mjs <id>` rebuilds the job from public code and reads the answer again on your own computer.
+
+### Opening it
+
+1. Release an app with `OPEN = true` in `src-tauri/src/desk.rs`. It works as before until the desk opens, also with a keeper that does not know the desk yet.
+2. Make jobs with `node desk/make-jobs.mjs jobs.ndjson`, copy the file to the machine, and add it with `why-keeper add-jobs jobs.ndjson`. Code that is half the same as in an earlier job is skipped: finished answers are public, and an old one would pass for code that hardly changed. Look at `jobsLeft` in the count and add more in time. 10,000 jobs take about 100 MB until they are done, and every answer about 7 KB for good: the volume of 1 GB is full after some 100,000 answers, so make it larger in time.
+3. Have at least two reference computers with the agreed model and the worker switched on, always on.
+4. Announce the day. Set `KEEPER_REFERENCES` and `KEEPER_WORK_FROM`, and update the keeper. With a mistake in either it does not start, and says why in its log: better no count for a minute than one that pays by the old rules after that day.
+
+From that day on only the desk's jobs are paid. The keeper writes the day into its book when it comes, and never pays by the old rules again. Taking the two settings away closes the desk: nothing is handed out or paid, and what is on hold stays on hold until it opens again.
+
 ## What it does on the network
 
 It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It has no worker, no checker and no local discovery. It never hands records to another computer, so it cannot change anyone's ledger.
@@ -25,9 +50,11 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 | `KEEPER_PUBLIC_ADDR` | Address others reach it at |
 | `KEEPER_RELAY_ADDR` | The relay. **Without it the keeper joins no network** |
 | `KEEPER_WEB` | Where the count is published; default `127.0.0.1:8080` |
+| `KEEPER_WORK_FROM` | The day the job desk opens, like `2027-02-01T00:00:00Z`; without it the desk is closed |
+| `KEEPER_REFERENCES` | The reference computers' network names, separated by commas; at least two |
 | `KEEPER_WALLETS` | `on` from the day wallet addresses are taken; `off` takes no new ones. Left out, the keeper has never heard of them |
 
-`why-keeper count` prints the count. It opens the book the way the keeper does, with the same settings: with `KEEPER_WALLETS=on` it is itself the first `on`.
+`why-keeper count` prints the count, and `why-keeper add-jobs` adds jobs to the desk. Both open the book the way the keeper does, with the same settings: with `KEEPER_WALLETS=on` either is itself the first `on`, and on a book that has taken addresses either needs the setting.
 
 ## Rules for running it
 
@@ -95,7 +122,7 @@ What was paid after the snapshot is not in the book. The computers offer their n
 - The same text handed in for two different jobs is paid twice.
 - A computer lists only its newest 512 checks. If the keeper is off for longer than that takes, work is missed.
 
-This is acceptable while credits carry no money. It is not enough once they do.
+This is acceptable while credits carry no money. It is not enough once they do. The job desk answers the first four, and brings two limits of its own: the keeper's owner has to run the reference computers, and whoever has the keeper and its reference computers decides what is genuine. What they decide is public and can be checked. Somebody with hundreds of new names can also keep other newcomers waiting, because at most 300 jobs are with computers on trial, and can slow the checks down. Computers that have shown real work still get jobs, but their pay may come later.
 
 ## Tests
 
