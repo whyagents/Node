@@ -26,3 +26,6 @@ release/**/*.exe
 *.njsproj
 *.sln
 *.sw?
+
+# Identities are never published.
+*.key

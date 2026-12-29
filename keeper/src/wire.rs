@@ -96,6 +96,15 @@ pub fn answer(book: &mut Book, message: Value, now_ms: i64) -> Result<Option<Val
     };
     Ok(match kind.as_str() {
         "labor_inventory" => {
+            // Only a keeper that takes addresses looks for one, and it looks at it
+            // raw, so that an odd one does not cost the whole message. Any other
+            // keeper reads the message exactly as before.
+            let named = match &payload {
+                Value::Object(fields) if book.takes_wallets() => {
+                    fields.get("wallet").cloned().unwrap_or(Value::Null)
+                }
+                _ => Value::Null,
+            };
             let Some(list) = read::<Inventory>(payload) else {
                 return Ok(None);
             };
@@ -107,7 +116,14 @@ pub fn answer(book: &mut Book, message: Value, now_ms: i64) -> Result<Option<Val
                 None
             };
             let (mut results, mut checks) = (vec![], vec![]);
+            let mut wallet = json!({});
             if refused.is_none() {
+                if !named.is_null() {
+                    wallet = match book.take_wallet(named, now_ms)? {
+                        Ok(address) => json!({ "walletOnRecord": address }),
+                        Err(reason) => json!({ "walletRefused": reason }),
+                    };
+                }
                 let mut offered = list.contributions;
                 offered.extend(list.needs_verifier);
                 results = book.wanted_results(&offered, ASK_PER_ROUND)?;
@@ -116,7 +132,7 @@ pub fn answer(book: &mut Book, message: Value, now_ms: i64) -> Result<Option<Val
             reply(
                 "labor_inventory",
                 with(
-                    head(refused),
+                    with(head(refused), wallet),
                     json!({
                         "missingCampaigns": [], "missingClaims": [],
                         "missingContributions": results, "missingVerifications": checks,

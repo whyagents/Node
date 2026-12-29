@@ -1,6 +1,6 @@
 // Reads the official WHY count from outside, trusting nothing but the keeper's key.
 // It downloads every payment, recomputes the chain of seals and all totals, and
-// checks the signature. Needs no packages. Used by check-count.mjs.
+// checks the signature. Needs no packages. Used by check-count.mjs and by payout/.
 import { createHash, createPublicKey, verify } from "node:crypto";
 
 export const COUNT_URL = "https://cyphes-atp-network.fly.dev/";
@@ -70,10 +70,11 @@ export function sealsOf(name, rows, parts) {
   return seals;
 }
 
-/// What a payment's seal covers.
+/// What a row's seal covers.
 export const paymentParts = (p) => [
   p.job, p.result, p.check, [p.worker, p.workerCredits], [p.checker, p.checkerCredits], p.paidMs,
 ];
+export const walletParts = (w) => [w.computer, w.address, w.receivedMs, w.record.signature];
 
 /// For output: text from outside cannot begin a line of its own.
 export const oneLine = (text) => String(text).replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ").slice(0, 500);
@@ -105,4 +106,26 @@ export async function readCount(url = COUNT_URL, keeper = KEEPER) {
   if (count.computers.length !== credits.size || count.computers.some((c) => credits.get(c.computer) !== c.credits))
     throw new NotValid("a computer's total does not match its payments");
   return { count, signature, payments, seals };
+}
+
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+
+/// The table of wallet addresses, one per computer, as the signed count vouches
+/// for it: none left out, none dated otherwise. Each row holds the record that the
+/// computer signed itself, so not even the keeper can have written it.
+export async function readWallets(url, count) {
+  const rows = await rowsOf(url, "/wallets", count.walletsNamed);
+  const seals = sealsOf("wallet", rows, walletParts);
+  if (seals.at(-1) !== count.lastWalletSeal) throw new NotValid("the wallets do not match the signed count");
+  const named = new Set();
+  for (const { seq, computer, address, record } of rows) {
+    if (named.has(computer)) throw new NotValid(`wallet ${seq}: this computer already has an address`);
+    named.add(computer);
+    if (record.profile !== "why.wallet-link/1" || record.network !== "why-mainnet-v1")
+      throw new NotValid(`wallet ${seq} is another kind of record`);
+    if (record.computer !== computer || record.address !== address || !ADDRESS.test(address))
+      throw new NotValid(`wallet ${seq} does not match its signed record`);
+    if (!signedBy(computer, record)) throw new NotValid(`wallet ${seq} is not signed by its computer`);
+  }
+  return { rows, seals };
 }

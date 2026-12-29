@@ -10,6 +10,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import { Details, Info, Item } from "@/components/layout/Details";
 import { Balance, BalancePanel, useGain } from "@/components/Balance";
+import { WalletField } from "@/components/WalletField";
 import type { OfficialCount } from "@/lib/balance";
 import { checksToday, creditsToday, networkReachable, OFFLINE_AFTER_MS, Readout, readoutFor, type ReadoutState } from "@/components/Readout";
 import { WorkerControls } from "@/components/WorkerControls";
@@ -1664,7 +1665,9 @@ function AppContent() {
       </WorkerControls>
 
       {balanceOpen && balancePlace && (
-        <BalancePanel credits={credits} official={official} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)} />
+        <BalancePanel credits={credits} official={official} today={earnedToday} anchor={balancePlace} onDismiss={() => setBalanceOpen(false)}>
+          <WalletField read={p2p.getWallet} check={p2p.checkWalletAddress} name={p2p.nameWallet} />
+        </BalancePanel>
       )}
       {receiptInspectorMode && (
         <Details label="Receipt inspector" onDismiss={closeInspector}>

@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Details, Item } from "./layout/Details";
 import { balanceWidth, CREDIT_RATE, formatBalance, type OfficialCount, shownBalance } from "@/lib/balance";
@@ -130,11 +130,12 @@ interface BalancePanelProps {
   credits: number | null;
   official: OfficialCount;
   today: number;
+  children?: ReactNode;
   anchor: HTMLElement;
   onDismiss: () => void;
 }
 
-export function BalancePanel({ credits, official, today, anchor, onDismiss }: BalancePanelProps) {
+export function BalancePanel({ credits, official, today, children, anchor, onDismiss }: BalancePanelProps) {
   return (
     <Details label="Balance" anchor={anchor} onDismiss={onDismiss}>
       <Item name="Official credits">{official ? official.credits.toLocaleString() : "Not available"}</Item>
@@ -148,6 +149,7 @@ export function BalancePanel({ credits, official, today, anchor, onDismiss }: Ba
         signature. It pays each job once, and only for a real review. Credits can’t be redeemed yet. Final redeem ratio
         subject to change.
       </p>
+      {children}
     </Details>
   );
 }

@@ -3,7 +3,7 @@
 //! payments are unique per job, per result and per check, and can never be
 //! changed or removed.
 
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, ffi::OsStr, path::Path};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -16,6 +16,7 @@ use crate::{
     },
     desk::{self, Desk},
     rules,
+    wallet_link::WalletLink,
 };
 
 /// How far another computer's clock may run ahead of ours.
@@ -48,6 +49,50 @@ pub struct Book {
     /// How often an id was asked for, so one that never arrives moves to the
     /// back of the line. In memory only.
     tried: HashMap<String, u32>,
+    /// Wallet addresses are taken while this is set, with `KEEPER_WALLETS`.
+    takes_wallets: bool,
+    /// Set from the first time they were taken, for good. Until then nothing in the
+    /// book is about them, and the keeper answers exactly as it did before it knew
+    /// of them. From then on they are part of the record: shown and checked,
+    /// whatever the setting says later.
+    knows_wallets: bool,
+}
+
+/// Made the first time wallet addresses are taken, and not before. From then on they
+/// are made again at every start, in case a guard or the index went missing.
+const WALLET_TABLES: &str = "
+    CREATE TABLE IF NOT EXISTS wallets (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        computer TEXT NOT NULL UNIQUE,
+        address TEXT NOT NULL,
+        received_ms INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        previous TEXT NOT NULL,
+        seal TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS wallets_fixed BEFORE UPDATE ON wallets
+        BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be changed'); END;
+    CREATE TRIGGER IF NOT EXISTS wallets_kept BEFORE DELETE ON wallets
+        BEGIN SELECT RAISE(ABORT, 'a wallet address cannot be removed'); END;
+    CREATE INDEX IF NOT EXISTS payments_worker ON payments(worker);";
+
+/// What `KEEPER_WALLETS` says: `on`, `off`, or nothing when it is left out or empty.
+/// Anything else is a mistake, and the keeper does not start with one: a keeper that
+/// looks switched on and is not would cost people the weeks in which no address of
+/// theirs was on record.
+pub fn wallets_setting(setting: Option<&OsStr>) -> Result<Option<bool>, String> {
+    let Some(setting) = setting else {
+        return Ok(None);
+    };
+    // Only plain spaces and line ends are forgiven, as a settings file leaves them.
+    match setting
+        .to_str()
+        .map(|text| text.trim_matches(|c: char| c.is_ascii_whitespace()))
+    {
+        Some("") => Ok(None),
+        Some("off") => Ok(Some(false)),
+        Some("on") => Ok(Some(true)),
+        _ => Err("KEEPER_WALLETS can be on or off".to_string()),
+    }
 }
 
 pub fn millis(time: &str) -> Option<i64> {
@@ -144,6 +189,14 @@ impl Book {
             .map_err(text)?
             .map(|value| value.parse().map_err(text))
             .transpose()?;
+        let knows_wallets = db
+            .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wallets'")
+            .map_err(text)?
+            .exists([])
+            .map_err(text)?;
+        if knows_wallets {
+            db.execute_batch(WALLET_TABLES).map_err(text)?;
+        }
         Ok(Self {
             db,
             desk: None,
@@ -151,11 +204,61 @@ impl Book {
             leases: HashMap::new(),
             start_ms,
             tried: HashMap::new(),
+            takes_wallets: false,
+            knows_wallets,
         })
     }
 
     pub fn start_ms(&self) -> i64 {
         self.start_ms
+    }
+
+    /// The book as the keeper itself opens it, whatever it goes on to do. The setting
+    /// is read before anything is touched, so that a mistake in it leaves no trace.
+    /// The seals are checked whatever it says. And a book that has once taken
+    /// addresses does not open without a word about them: a start that forgot the
+    /// setting would otherwise stop the taking in silence.
+    pub fn for_keeper(path: &Path, start_ms: i64, wallets: Option<&OsStr>) -> Result<Self, String> {
+        let wallets = wallets_setting(wallets)?;
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder).map_err(text)?;
+        }
+        let mut book = Self::open(path, start_ms)?;
+        if !book.seals_hold()? {
+            return Err(
+                "a payment or an address in the book was altered; not starting".to_string(),
+            );
+        }
+        if wallets.is_none() && book.knows_wallets {
+            return Err(
+                "this book has taken wallet addresses: set KEEPER_WALLETS to on, or to off to take no new ones"
+                    .to_string(),
+            );
+        }
+        book.take_wallets(wallets == Some(true))?;
+        Ok(book)
+    }
+
+    /// Whether a new address is taken now.
+    pub fn takes_wallets(&self) -> bool {
+        self.takes_wallets
+    }
+
+    /// Whether addresses are part of what this book shows: from the first time they
+    /// were taken, for good.
+    pub fn shows_wallets(&self) -> bool {
+        self.knows_wallets
+    }
+
+    /// Take wallet addresses, or stop taking new ones. Their table is made the first
+    /// time, and from then on it stays, with all that is on record.
+    pub fn take_wallets(&mut self, yes: bool) -> Result<(), String> {
+        if yes && !self.knows_wallets {
+            self.db.execute_batch(WALLET_TABLES).map_err(text)?;
+            self.knows_wallets = true;
+        }
+        self.takes_wallets = yes;
+        Ok(())
     }
 
     /// Everything done in `work` is kept, or none of it.
@@ -450,7 +553,7 @@ impl Book {
             .unwrap_or_else(|| "start".to_string()))
     }
 
-    /// Recompute every seal: true when no payment was altered or dropped.
+    /// Recompute every seal: true when no payment and no address was altered.
     pub fn seals_hold(&self) -> Result<bool, String> {
         let mut rows = self
             .db
@@ -478,7 +581,127 @@ impl Book {
             }
             last = expected;
         }
-        Ok(true)
+        self.wallet_seals_hold()
+    }
+
+    fn wallet_seals_hold(&self) -> Result<bool, String> {
+        // A book that never took an address has no table of them.
+        if !self.knows_wallets {
+            return Ok(true);
+        }
+        let (mut last, mut after) = ("start".to_string(), 0);
+        loop {
+            // A page at a time: the machine is small.
+            let page = self.wallets(after, 1_000)?;
+            let rows = page.as_array().map(Vec::as_slice).unwrap_or_default();
+            let Some(end) = rows.last() else {
+                return Ok(true);
+            };
+            after = end["seq"].as_i64().unwrap_or(i64::MAX);
+            for row in rows {
+                let Ok(link) = serde_json::from_value::<WalletLink>(row["record"].clone()) else {
+                    return Ok(false);
+                };
+                let expected = wallet_seal(&last, &link, row["receivedMs"].as_i64().unwrap_or(0));
+                if row["computer"] != link.computer.as_str()
+                    || row["address"] != link.address.as_str()
+                    || row["previous"] != last.as_str()
+                    || row["seal"] != expected.as_str()
+                {
+                    return Ok(false);
+                }
+                last = expected;
+            }
+        }
+    }
+
+    /// Note the address a computer's earnings go to. The first one stays: whoever
+    /// copies a computer's key later cannot turn its earnings away. Only a
+    /// computer that was paid for work can have one, so the table cannot be
+    /// filled with made-up computers. Returns the address on record, or why not.
+    /// Only for a book that takes addresses: any other has no table for them.
+    pub fn take_wallet(
+        &mut self,
+        record: Value,
+        now_ms: i64,
+    ) -> Result<Result<String, &'static str>, String> {
+        let Ok(link) = serde_json::from_value::<WalletLink>(record) else {
+            return Ok(Err("not a wallet record"));
+        };
+        // The app names it with every message, so the usual case comes first.
+        let known = self
+            .db
+            .query_row(
+                "SELECT address FROM wallets WHERE computer = ?1",
+                params![link.computer],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(text)?;
+        if let Some(address) = known {
+            return Ok(Ok(address));
+        }
+        if !self.has(
+            "SELECT 1 FROM payments WHERE worker = ?1 LIMIT 1",
+            &link.computer,
+        )? {
+            return Ok(Err("no official payment yet"));
+        }
+        if link.verify().is_err() {
+            return Ok(Err("not a valid wallet record"));
+        }
+        let previous = self.last_wallet_seal()?;
+        self.db
+            .execute(
+                "INSERT INTO wallets (computer, address, received_ms, json, previous, seal)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    link.computer,
+                    link.address,
+                    now_ms,
+                    serde_json::to_string(&link).map_err(text)?,
+                    previous,
+                    wallet_seal(&previous, &link, now_ms),
+                ],
+            )
+            .map_err(text)?;
+        Ok(Ok(link.address))
+    }
+
+    fn last_wallet_seal(&self) -> Result<String, String> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT seal FROM wallets ORDER BY seq DESC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(text)?
+            .unwrap_or_else(|| "start".to_string()))
+    }
+
+    /// The addresses in the order they came, each with the record its computer signed.
+    pub fn wallets(&self, after: i64, limit: i64) -> Result<Value, String> {
+        let rows = self
+            .db
+            .prepare(
+                "SELECT seq, computer, address, received_ms, json, previous, seal
+                 FROM wallets WHERE seq > ?1 ORDER BY seq LIMIT ?2",
+            )
+            .map_err(text)?
+            .query_map(params![after, limit], |row| {
+                Ok(json!({
+                    "seq": row.get::<_, i64>(0)?, "computer": row.get::<_, String>(1)?,
+                    "address": row.get::<_, String>(2)?, "receivedMs": row.get::<_, i64>(3)?,
+                    "record": serde_json::from_str::<Value>(&row.get::<_, String>(4)?).unwrap_or_default(),
+                    "previous": row.get::<_, String>(5)?, "seal": row.get::<_, String>(6)?,
+                }))
+            })
+            .map_err(text)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(text)?;
+        Ok(rows.into())
     }
 
     /// Payments in the order they were made, so that anyone can recompute the
@@ -610,6 +833,10 @@ impl Book {
         if self.desk.is_some() {
             count["desk"] = self.desk_count()?;
         }
+        if self.knows_wallets {
+            count["walletsNamed"] = number("SELECT count(*) FROM wallets")?.into();
+            count["lastWalletSeal"] = self.last_wallet_seal()?.into();
+        }
         Ok(count)
     }
 }
@@ -639,6 +866,20 @@ fn claim_covers(claim: &AuditWorkUnitClaim, result: &NodeContribution, created_m
         .unwrap_or(limit)
         .min(limit);
     created_ms + CLAIM_SKEW_MS >= taken_ms && created_ms <= ends
+}
+
+fn wallet_seal(previous: &str, link: &WalletLink, received_ms: i64) -> String {
+    sha256_ref(
+        json!([
+            previous,
+            link.computer,
+            link.address,
+            received_ms,
+            link.signature
+        ])
+        .to_string()
+        .as_bytes(),
+    )
 }
 
 fn seal(

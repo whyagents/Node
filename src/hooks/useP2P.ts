@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import guardianTargetIndex from "../../protocol/targets/guardian-target-index.json";
+import type { Wallet } from "@/components/WalletField";
 import type { OfficialCount } from "@/lib/balance";
 import { forReview } from "@/lib/localModels";
 import { isTauriRuntime } from "@/lib/utils";
@@ -132,6 +133,19 @@ export function useP2P() {
   /** One piece of paid work, if the record keeper has any for this computer. */
   async function doPaidWork() {
     return invoke<PaidTurn>("paid_work");
+  }
+
+  // Null while token payouts are switched off.
+  async function getWallet() {
+    return invoke<Wallet | null>("get_wallet");
+  }
+
+  async function checkWalletAddress(address: string) {
+    return invoke<string>("check_wallet_address", { address });
+  }
+
+  async function nameWallet(address: string) {
+    return invoke<Wallet>("name_wallet", { address });
   }
 
   // With the credits for each receipt, which take longer to read.
@@ -447,6 +461,9 @@ export function useP2P() {
     loadProtocolCampaigns,
     refreshNetworkDashboard,
     getOfficialCount,
+    getWallet,
+    checkWalletAddress,
+    nameWallet,
     doPaidWork,
     getCampaignSnapshot,
     getCampaignReport,

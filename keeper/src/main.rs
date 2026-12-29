@@ -43,11 +43,12 @@ fn desk() -> Result<Option<Desk>, String> {
 #[tokio::main]
 async fn main() -> Result<(), String> {
     let folder = PathBuf::from(setting("KEEPER_DATA_DIR").ok_or("set KEEPER_DATA_DIR")?);
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let mut book = Book::open(&folder.join("official.sqlite3"), network::now_ms())?;
-    if !book.seals_hold()? {
-        return Err("a payment in the book was altered; not starting".to_string());
-    }
+    // Opened once, with its seals checked and its switch set, for whatever comes next.
+    let mut book = Book::for_keeper(
+        &folder.join("official.sqlite3"),
+        network::now_ms(),
+        std::env::var_os("KEEPER_WALLETS").as_deref(),
+    )?;
     if std::env::args().nth(1).as_deref() == Some("add-jobs") {
         let file = std::env::args().nth(2).ok_or("say which file")?;
         let jobs = std::fs::File::open(&file).map_err(|e| format!("{file}: {e}"))?;
@@ -74,6 +75,14 @@ async fn main() -> Result<(), String> {
         println!("{:#}", book.count(network::now_ms())?);
         return Ok(());
     }
+    eprintln!(
+        "wallet addresses: {}",
+        match (book.takes_wallets(), book.shows_wallets()) {
+            (true, _) => "taken",
+            (false, true) => "on record, no new ones taken",
+            (false, false) => "not taken",
+        }
+    );
     // Unless told otherwise the keeper talks to nobody but this machine.
     let settings = network::Settings {
         listen: address("KEEPER_LISTEN")?
@@ -87,6 +96,11 @@ async fn main() -> Result<(), String> {
     let web = tokio::net::TcpListener::bind(&web)
         .await
         .map_err(|e| format!("{web}: {e}"))?;
+    // With port 0 the machine chooses, so say what it chose.
+    eprintln!(
+        "the count is at http://{}",
+        web.local_addr().map_err(|e| e.to_string())?
+    );
     let book = Arc::new(Mutex::new(book));
     tokio::spawn(network::publish(web, book.clone(), key));
     tokio::spawn(network::settle(book.clone()));

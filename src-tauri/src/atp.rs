@@ -254,16 +254,21 @@ pub fn public_key_from_raw_ed25519(bytes: &[u8]) -> Result<identity::PublicKey, 
     Ok(identity::PublicKey::from(key))
 }
 
-/// A network identity of our kind holds its public key itself.
+/// The key inside a computer's name: an Ed25519 identity holds the key itself.
 pub fn public_key_of(agent: &str) -> Result<identity::PublicKey, String> {
-    let bytes = agent
-        .strip_prefix("urn:libp2p:")
+    // A name has 63 letters. Reading an endless one would take hours.
+    let bytes = Some(agent)
+        .filter(|agent| agent.len() <= 80)
+        .and_then(|agent| agent.strip_prefix("urn:libp2p:"))
         .and_then(|id| id.parse::<libp2p::PeerId>().ok())
-        .ok_or("this is not a network identity")?
+        .ok_or("this is not a computer's name")?
         .to_bytes();
-    let key = public_key_from_raw_ed25519(&bytes[bytes.len().saturating_sub(32)..])?;
+    let raw = bytes
+        .get(bytes.len().saturating_sub(32)..)
+        .unwrap_or_default();
+    let key = public_key_from_raw_ed25519(raw)?;
     if agent_id(&key) != agent {
-        return Err("this is not a network identity".to_string());
+        return Err("this is not a computer's name".to_string());
     }
     Ok(key)
 }

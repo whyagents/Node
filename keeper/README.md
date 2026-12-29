@@ -52,8 +52,9 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 | `KEEPER_WEB` | Where the count is published; default `127.0.0.1:8080` |
 | `KEEPER_WORK_FROM` | The day the job desk opens, like `2027-02-01T00:00:00Z`; without it the desk is closed |
 | `KEEPER_REFERENCES` | The reference computers' network names, separated by commas; at least two |
+| `KEEPER_WALLETS` | `on` from the day wallet addresses are taken; `off` takes no new ones. Left out, the keeper has never heard of them |
 
-`why-keeper count` prints the count.
+`why-keeper count` prints the count, and `why-keeper add-jobs` adds jobs to the desk. Both open the book the way the keeper does, with the same settings: with `KEEPER_WALLETS=on` either is itself the first `on`, and on a book that has taken addresses either needs the setting.
 
 ## Rules for running it
 
@@ -64,12 +65,20 @@ It answers WHY Node computers (v0.18.1 or newer) and stores what they send. It h
 
 ## Why the count cannot be forged
 
-- **Signed.** The keeper signs every count with `keeper.key`, including the last seal. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
+- **Signed.** The keeper signs every count with `keeper.key`, including the last seal of the payments and, from the first time it took them, of the wallet addresses. The app and the checking script hold the matching public identity, `12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS`, and refuse anything else.
 - **Sealed.** Each payment carries a seal over itself and the payment before it. The database refuses to change or remove one.
-- **Open.** `/` is the count, `/payments?after=N` every payment, `/evidence?result=ID` the signed originals behind one.
-- **Remembered.** `node check-count.mjs` recomputes all of it. A GitHub workflow does so several times a day and notes each new count on the branch `official-count`, with a copy of every payment, so a rewritten past would show, even if WHY did it.
+- **Open.** `/` is the count, `/payments?after=N` every payment, `/evidence?result=ID` the signed originals behind one, and, from the first time the keeper took them, `/wallets?after=N` the wallet addresses computers named.
+- **Remembered.** `node check-count.mjs` recomputes all of it. A GitHub workflow does so several times a day and notes each new count on the branch `official-count`, with a copy of every payment and address, so a rewritten past would show, even if WHY did it.
 
 Whoever has `keeper.key` can sign as the keeper. If it is ever lost or stolen, a release with a new identity is needed.
+
+## Wallet addresses
+
+A computer may name one Ethereum address for its earnings. Its record is signed with the computer's own key and comes along with its normal messages. The keeper takes it from a computer that was paid for work at least once, seals it like a payment, and never changes it: the first address stays. The app does not send one yet; see [`payout/`](../payout/README.md).
+
+The keeper takes addresses only with `KEEPER_WALLETS` set to `on`. Until it has been `on` once, it answers as it did before it knew of them: it takes no notice of an address, has no `/wallets`, its count does not mention them, and nothing about them is written into the book. So an update of the keeper for another reason starts nothing. Left out or empty, the setting counts as never given. With any other value but `on` or `off` the keeper does not start. It says in its log whether addresses are taken now, and `walletsNamed` in the count shows everybody that they have been taken at some time.
+
+From the first `on`, the addresses are part of the record. `/wallets` and the two fields in the count stay, whatever the setting says later, and the seals are checked at every start. The keeper then does not start without the setting: a start that forgot it would otherwise stop the taking without a word. To stop it on purpose, write `off`: no new address is taken, and one that comes meanwhile is not kept. An older keeper started on such a book knows nothing of the addresses and stops the taking without a word, so after the first `on` do not go back to an older keeper.
 
 ## Restoring it
 
@@ -101,7 +110,7 @@ fly ssh sftp get /var/lib/cyphes-relay/keeper/keeper.key ~/keeper.key -a cyphes-
 5. Open <https://cyphes-atp-network.fly.dev/>. `countBegan` must be the same as before, and `jobsPaid` close to it. A count near zero with a new `countBegan` means an empty book: the wrong volume. The keeper does not start on a book whose seals do not hold; then take an older snapshot.
 6. The last payment from before the snapshot must be on the branch `official-count` with the same seal.
 
-What was paid after the snapshot is not in the book. The computers offer their newest records again by themselves, and the keeper pays them again with new dates and new seals. So `check-count.mjs` will rightly say that the history changed. On the branch `official-count`, rename `history.ndjson` and `record` so that they carry the date, and say in public what happened.
+What was paid after the snapshot is not in the book. The computers offer their newest records again by themselves, and the keeper pays them again with new dates and new seals. The same goes for wallet addresses. So `check-count.mjs` will rightly say that the history changed. On the branch `official-count`, rename `history.ndjson` and `record` so that they carry the date, and say in public what happened.
 
 **The key was stolen.** Restoring does not help. A release with a new identity is needed.
 
@@ -118,4 +127,4 @@ This is acceptable while credits carry no money. It is not enough once they do. 
 ## Tests
 
 `cargo test --offline` covers the rules, cheating attempts, restarts and a real loopback connection.
-`atp.rs`, `audit_labor.rs` and `audit_profile.rs` are shared with the app in `src-tauri/src/`.
+`atp.rs`, `audit_labor.rs`, `audit_profile.rs` and `wallet_link.rs` are shared with the app in `src-tauri/src/`.

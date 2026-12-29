@@ -3,6 +3,7 @@
 !src-tauri/src/atp.rs
 !src-tauri/src/audit_labor.rs
 !src-tauri/src/audit_profile.rs
+!src-tauri/src/wallet_link.rs
 !keeper
 !relay
 **/target

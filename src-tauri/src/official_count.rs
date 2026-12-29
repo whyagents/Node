@@ -12,7 +12,7 @@ use crate::atp::{public_key_of, verify_canonical};
 const COUNT_URL: &str = "https://cyphes-atp-network.fly.dev/";
 /// The record keeper's key, as its network identity. Changing the keeper means
 /// changing this line in a release.
-const KEEPER: &str = "urn:libp2p:12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS";
+pub const KEEPER: &str = "urn:libp2p:12D3KooWQ1twwRbWsgbpBeRDzGAdiyTrhaLxzuMG4jRx1v461brS";
 const NETWORK: &str = crate::store::ATP_STORE_TESTNET_ID;
 /// An older statement may be genuine and still no longer true.
 const MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;

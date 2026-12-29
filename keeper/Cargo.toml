@@ -16,6 +16,7 @@ serde_jcs = "0.2"
 # float_roundtrip: signatures cover decimal numbers, which have to come back unchanged.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
+tiny-keccak = { version = "2", features = ["keccak"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
 

@@ -3,7 +3,7 @@
 FROM rust:1.96-bookworm AS builder
 WORKDIR /build
 COPY protocol/skills ./protocol/skills
-COPY src-tauri/src/atp.rs src-tauri/src/audit_labor.rs src-tauri/src/audit_profile.rs ./src-tauri/src/
+COPY src-tauri/src/atp.rs src-tauri/src/audit_labor.rs src-tauri/src/audit_profile.rs src-tauri/src/wallet_link.rs ./src-tauri/src/
 COPY keeper ./keeper
 COPY relay ./relay
 RUN cargo build --release --locked --manifest-path relay/Cargo.toml --bin cyphes-relay
