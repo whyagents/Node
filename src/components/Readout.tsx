@@ -2,7 +2,7 @@ import { memo, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Info } from "./layout/Details";
 import { CREDIT_RATE } from "@/lib/balance";
-import type { CreditAllocation, NodeStatus } from "@/types";
+import type { CreditAllocation, NetworkInfo, NodeStatus } from "@/types";
 
 export interface ReadoutState {
   native: boolean;
@@ -47,9 +47,21 @@ export function creditsToday(allocations: CreditAllocation[], now = new Date()) 
   );
 }
 
-// The node can be running without reaching anyone. Relay links drop and return within
-// seconds, so only a longer gap counts as offline.
-export const OFFLINE_AFTER_MS = 20_000;
+// The node can be running without reaching the network. A relay link that drops can need
+// two tries, 15 seconds apart, and a slow answer to come back, so only a longer gap counts
+// as offline.
+export const OFFLINE_AFTER_MS = 45_000;
+
+// Online means the relay is linked. The relay is where computers find each other, so without
+// it this computer is cut off from most of the network, however many peers it still has
+// linked. A linked peer is enough only on a network that has no relay.
+export function networkReachable(
+  info: Pick<NetworkInfo, "relay_configured" | "relay_connected"> | null | undefined,
+  peers: number,
+) {
+  if (!info) return false;
+  return info.relay_configured ? info.relay_connected : peers > 0;
+}
 
 export function readoutFor(s: ReadoutState) {
   if (!s.native)

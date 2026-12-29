@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CreditAllocation } from "@/types";
-import { checksToday, creditsToday, readoutFor, type ReadoutState } from "./Readout";
+import { checksToday, creditsToday, networkReachable, OFFLINE_AFTER_MS, readoutFor, type ReadoutState } from "./Readout";
 
 const online: ReadoutState = {
   native: true,
@@ -65,6 +65,19 @@ describe("Node window status", () => {
   it("says so when the network cannot be reached, but keeps a running review on screen", () => {
     expect(readoutFor({ ...online, offline: true }).phase).toBe("Offline");
     expect(readoutFor({ ...online, offline: true, worker: true, reviewing: true }).phase).toBe("Reviewing code");
+  });
+  it("waits for two tries at the relay before it says offline", () => {
+    // The app tries every 15 seconds, and one answer may take 10.
+    expect(OFFLINE_AFTER_MS).toBeGreaterThan(2 * 15_000 + 10_000);
+  });
+  it("is online only with the relay linked, however many peers are linked", () => {
+    expect(networkReachable({ relay_configured: true, relay_connected: true }, 0)).toBe(true);
+    expect(networkReachable({ relay_configured: true, relay_connected: false }, 2)).toBe(false);
+    expect(networkReachable(null, 2)).toBe(false);
+  });
+  it("counts a linked peer as online on a network that has no relay", () => {
+    expect(networkReachable({ relay_configured: false, relay_connected: false }, 1)).toBe(true);
+    expect(networkReachable({ relay_configured: false, relay_connected: false }, 0)).toBe(false);
   });
   it("does not call the worker off for someone who only checks receipts", () => {
     expect(readoutFor({ ...online, returning: true }).text).not.toContain("worker");
