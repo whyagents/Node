@@ -20,8 +20,8 @@ mod wallet_link;
 mod worker;
 
 use commands::{
-    accept_offer, approve_result, check_wallet_address, claim_campaign_work_unit, connect_peer, create_audit,
-    create_protocol_campaign, export_campaign_report, get_campaign_live_snapshot,
+    accept_offer, approve_result, check_wallet_address, claim_campaign_work_unit, connect_peer,
+    create_audit, create_protocol_campaign, export_campaign_report, get_campaign_live_snapshot,
     get_campaign_snapshot, get_credit_summary, get_github_access_status, get_network_dashboard,
     get_network_info, get_official_count, get_peers, get_pending_labor_queue, get_wallet,
     inspect_github_repository, list_audits, list_benchmark_targets, list_guardian_targets,

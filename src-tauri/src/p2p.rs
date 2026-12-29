@@ -5224,7 +5224,10 @@ mod tests {
             wallet: Some(link.clone()),
             ..Default::default()
         };
-        assert_eq!(serde_json::to_value(named).unwrap()["wallet"], serde_json::json!(link));
+        assert_eq!(
+            serde_json::to_value(named).unwrap()["wallet"],
+            serde_json::json!(link)
+        );
         let mut answer = answer;
         answer["walletOnRecord"] = link.address.clone().into();
         let read: LaborInventoryResponse = serde_json::from_value(answer).unwrap();
