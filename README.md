@@ -85,7 +85,7 @@ in [WHY. FlashProver verification](https://github.com/whyagents/Flashprover-veri
 
 ## Download
 
-[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.18.2/WHY-Node_0.18.2_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.18.2/WHY-Node_0.18.2_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.18.2)
+[Windows x64](https://github.com/whyagents/Node/releases/latest/download/WHY-Node_x64-setup.exe) · [macOS Apple Silicon](https://github.com/whyagents/Node/releases/download/v0.18.3/WHY-Node_0.18.3_aarch64.dmg) · [macOS Intel](https://github.com/whyagents/Node/releases/download/v0.18.3/WHY-Node_0.18.3_x64.dmg) · [Release notes](https://github.com/whyagents/Node/releases/tag/v0.18.3)
 
 ### Windows
 
@@ -110,21 +110,21 @@ Press **Stop worker** to return to verifier-only. Run worker
 nodes on isolated hardware, a dedicated OS account or a VM; see
 [Self-hosting security](docs/SELF_HOSTING_SECURITY.md).
 
-Current release: **v0.18.2**. Release notes:
-[`release/v0.18.2/`](release/v0.18.2/). An MSI is attached to the
-[release](https://github.com/whyagents/Node/releases/tag/v0.18.2) for managed
+Current release: **v0.18.3**. Release notes:
+[`release/v0.18.3/`](release/v0.18.3/). An MSI is attached to the
+[release](https://github.com/whyagents/Node/releases/tag/v0.18.3) for managed
 deployment. Check Windows downloads against the
-[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.18.2/SHA256SUMS.txt).
+[Windows checksums](https://github.com/whyagents/Node/releases/download/v0.18.3/SHA256SUMS.txt).
 
 ### macOS
 
-**[Download WHY. Node v0.18.2 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.18.2/WHY-Node_0.18.2_aarch64.dmg)**
+**[Download WHY. Node v0.18.3 for Apple Silicon Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.18.3/WHY-Node_0.18.3_aarch64.dmg)**
 
-**[Download WHY. Node v0.18.2 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.18.2/WHY-Node_0.18.2_x64.dmg)**
+**[Download WHY. Node v0.18.3 for Intel Macs (DMG)](https://github.com/whyagents/Node/releases/download/v0.18.3/WHY-Node_0.18.3_x64.dmg)**
 
 The Apple Silicon build supports M1 and newer. Both are made for macOS 11.3 or newer;
 versions before 12.3 are not tested on a real Mac. Download the
-[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.18.2/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
+[Mac checksums](https://github.com/whyagents/Node/releases/download/v0.18.3/SHA256SUMS-macOS.txt) and follow the [installation guide](docs/INSTALL.md)
 to verify the disk image before installing.
 
 1. Quit any previous copy of WHY Node. If an earlier version named CYPHES is
@@ -513,6 +513,9 @@ Artifact Two independently returns:
   count actual active peer links rather than local/self state. Rendezvous
   discovery dials now respect peer failure cooldowns, preventing stale peer
   records from repeatedly consuming relay circuit budget.
+- v0.18.3 brings a lost link to the relay back by itself, says Offline while that
+  link is down, and corrects 32 entries of the job list. It works together with
+  v0.18.2 and keeps its network and ledger.
 - v0.18.2 fits each review to the local model's context window, refuses results
   that only repeat the instructions, and shows the signed official count. It keeps
   the v0.18.1 network and ledger.

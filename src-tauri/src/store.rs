@@ -355,6 +355,20 @@ impl AtpStore {
         store
     }
 
+    /// How many events of one kind the node's own record holds.
+    #[cfg(test)]
+    pub(crate) fn labor_event_count(&self, event_kind: &str) -> i64 {
+        self.connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM audit_labor_events WHERE event_kind = ?1",
+                params![event_kind],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
     pub fn open_default() -> Result<Self, String> {
         let path = database_path()?;
         if let Some(parent) = path.parent() {
